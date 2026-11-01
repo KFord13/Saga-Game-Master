@@ -20,8 +20,10 @@ from . import audit, config, debuglog, dice, llm, scene, tracker, ui, wiki, worl
 
 OPENING = "[The story begins.]"
 TIME_COST = {"attack": 5, "check": 10, "talk": 10, "help": 30, "travel": 240, "rest": 480, "search": 20, "look": 1,
-             "take": 1, "drop": 1, "use": 1, "quest": 15, "buy": 5, "sell": 5, "evolve": 60, "other": 10}
+             "take": 1, "drop": 1, "use": 1, "quest": 15, "buy": 5, "sell": 5, "evolve": 60, "insight": 0, "other": 10}
 SELL_RATE = 0.5      # traders pay half the listed price
+SKILL_KINDS = ("attack", "check", "search", "other", "insight")    # actions where naming a skill means using it
+GENERAL = {"here", "place", "area", "surroundings", "around", "situation", "everything", "room"}
 KINDS = list(TIME_COST) + ["unclear"]
 
 ACTION_SCHEMA = {
@@ -34,8 +36,9 @@ ACTION_SCHEMA = {
         "difficulty": {"type": "string", "enum": list(dice.DC_TABLE)},
         "destination": {"type": "string"},
         "summary": {"type": "string"},
+        "skill": {"type": "string"},
     },
-    "required": ["kind", "target", "item", "stat", "difficulty", "destination", "summary"],
+    "required": ["kind", "target", "item", "stat", "difficulty", "destination", "summary", "skill"],
 }
 
 PARSER_PROMPT = """You turn a player's text into ONE action for a text RPG engine. The text is only an ATTEMPT.
@@ -52,10 +55,12 @@ kind:
  quest = ask for work, a job or a quest
  buy = buy an item from the trader here   sell = sell an item the player holds to the trader here
  evolve = accept an evolution (target: the race to evolve into, if named)
+ insight = ask one of the character's own skills a question (speaking to a skill counts), or ask to analyze or identify someone or something (target: what it is about)
  other = a harmless act that fits nothing else
- unclear = a fragment or bare noun with no clear intent, a question about the game, or anything you cannot turn into one action
-Examples: "sword" -> unclear | "north" -> travel, destination "north" | "i look around" -> look | "grab the knife" -> take, item "knife" | "ask the guard about the road" -> talk, target "guard" | "i punch the wolf" -> attack, target "wolf" | "i buy a potion" -> buy, item "potion" | "i become a god" -> other, difficulty impossible
+ unclear = a fragment or bare noun with no clear intent, a question about the game, or anything you cannot turn into one action (a question to one of the character's own skills is insight, not unclear)
+Examples: "sword" -> unclear | "north" -> travel, destination "north" | "i look around" -> look | "grab the knife" -> take, item "knife" | "ask the guard about the road" -> talk, target "guard" | "i punch the wolf" -> attack, target "wolf" | "i buy a potion" -> buy, item "potion" | "analyze the wolf" -> insight, target "wolf" | "i become a god" -> other, difficulty impossible
 target: the person or creature involved, copied from the PRESENT list when possible, else "none". item: the object involved, copied from ITEMS, the trader's wares or INVENTORY when possible, else "none".
+skill: the named skill or power the player uses or speaks to, written as the player wrote it (even one the character does not have), else "none".
 difficulty: how hard this is for THIS character. If they lack the powers or skills, use very_hard or impossible.
 Reply with JSON only.
 
@@ -75,6 +80,8 @@ RULES:
 - Characters may speak only about facts in CARDS or SCENE. They never offer quests, items, rewards or training unless the engine result says so.
 - Never write the player's thoughts, decisions, feelings or extra actions. End on the moment right after the attempt.
 - Address the player character as "you". Never call them by name in the narration (other characters may say it aloud).
+- Spoken words go in double quotes. If the PLAYER ATTEMPT has words in quotes, the player character says exactly those words; never invent other lines for the player.
+- People present speak and act the way their CARDS describe them (personality, manner of speech, loyalties).
 - People treat the player the way PEOPLE HERE says they feel. Someone who has never met the player does not know them."""
 
 QUEST_SCHEMA = {
@@ -100,6 +107,7 @@ Reply with JSON only."""
 class Result:
     def __init__(self):
         self.lines, self.events, self.facts, self.refused = [], [], [], False
+        self.pins = []          # story cards the narrator must see this turn (a skill used, a name asked about)
 
 
 def looks_like_name(text, target):
@@ -186,7 +194,7 @@ def parse_action(state, text):
                 inventory=", ".join(i["name"] for i in p["inventory"]) or "nothing")},
             {"role": "user", "content": text}]
     a = llm.json_chat(msgs, ACTION_SCHEMA) or {"kind": "unclear"}
-    for k, d in (("target", "none"), ("item", "none"), ("destination", ""), ("summary", text)):
+    for k, d in (("target", "none"), ("item", "none"), ("destination", ""), ("summary", text), ("skill", "none")):
         a[k] = a.get(k) or d
     if a.get("kind") not in KINDS:
         a["kind"] = "unclear"
@@ -335,6 +343,152 @@ def maybe_encounter(rng, state, meta, minutes, R):
     R.facts.append(f"{e['name']} arrived at {state['location']}" + (" (hostile)." if e["hostile"] else "."))
 
 
+# ---------------------------------------------------------------- advisor skills (Raphael and the like)
+def advisor(state, meta):
+    """The player's advisor skill from world.json `advisor_skills`, as (name, voice), or None.
+    voice: {"answer": "Answer.", "warn": "Notice."}, the words it opens with."""
+    for skill, voice in (meta.get("advisor_skills") or {}).items():
+        if any(tracker.name_match(skill, t) for t in state["player"]["techniques"]):
+            return skill, voice
+    return None
+
+
+def asks_advisor(state, meta, action):
+    """"Talk to Raphael", "Raphael, what is that?": the advisor lives in your head, not in the scene."""
+    adv = advisor(state, meta)     # not the parser's skill field: it names your skills even for ordinary talk
+    return bool(adv) and (tracker.name_match(action.get("target") or "", adv[0])
+                          or bool(re.match(r"\W*" + re.escape(adv[0]) + r"\b", action.get("raw", ""), re.I)))
+
+
+def threat_text(meta, p, foe):
+    gap = foe["tier"] - p["tier"]
+    verdict = ("far stronger than you; fighting it is not advised" if gap >= 2 else "stronger than you" if gap == 1
+               else "about as strong as you" if gap == 0 else "weaker than you" if gap == -1 else "no threat to you")
+    return f"{foe['name']} has {ui.power_text(meta, foe)}, {verdict}"
+
+
+def analyze(save, state, meta, adv, target_q, R):
+    """What the advisor skill knows. Every answer comes from the engine's state or a story card,
+    so it is always right; that is what makes it a cheat code and not a guess."""
+    p, sc = state["player"], state["scene"]
+    seen = sc.setdefault("noticed", [])
+    say = lambda s: R.lines.append(f"[INSIGHT] {adv} reports: {s}")
+    q = target_q if target_q.lower() != "none" and not tracker.name_match(target_q, adv) else ""
+    words = set(tracker.tokens(q))
+    if not words or words & GENERAL:
+        q = ""
+    shop = scene.shop_here(sc)
+    npc = about(q, sc["npcs"]) if q else None
+    item = about(q, scene.visible_items(sc) + p["inventory"] + (shop["wares"] if shop else [])) if q and not npc else None
+    card = save.index().find(q) if q and not npc and not item else None
+    if card and not {t for t in tracker.tokens(card["name"]) if len(t) > 3} & words:
+        card = None                     # "beast" is a keyword on the Lycanthrope card; that is not what was asked
+    if npc:
+        foe = get_foe(save, state, npc, meta)
+        mem = state["npcs"].get(tracker.npc_key(npc["name"], state["location"]))
+        c = save.index().find(npc["name"])
+        say(threat_text(meta, p, foe) + (". It is hostile." if npc["hostile"] else ".")
+            + (f" It {tracker.FEELINGS[mem['disposition']]}." if mem else " It has never met you.")
+            + (" " + card_gist(c, 220) if c and c["kind"] in ("character", "race") else ""))
+    elif item:
+        ware = tracker.find_exact(shop["wares"], item["name"]) if shop else None
+        say(f"{item['name']}: {item.get('desc') or 'nothing unusual'}."
+            + (f" Heals {item['effect']['heal']} HP when used." if (item.get("effect") or {}).get("heal") else "")
+            + (f" Sold here for {ware['price']} coins; the trader pays {max(1, int(ware['price'] * SELL_RATE))}." if ware else ""))
+    elif card:
+        say(f"{card['name']}: {card_gist(card, 320)}")
+    elif q:
+        say(f"no information on '{q}'.")
+    else:                                                 # analyze everything here
+        hidden = [i for i in sc["items"] if i["hidden"]]
+        for i in hidden:
+            i["hidden"] = False
+        if hidden:
+            names = ", ".join(i["name"] for i in hidden)
+            say(f"concealed here: {names}.")
+            R.facts.append(f"{adv} revealed {names} at {state['location']}.")
+        for n in sc["npcs"]:
+            say(threat_text(meta, p, get_foe(save, state, n, meta)) + (". It is hostile." if n["hostile"] else "."))
+            seen.append("threat:" + n["name"])
+        for quest in tracker.active(state):
+            nxt = next(o for o in quest["objectives"] if not o["done"])
+            say(f"quest '{quest['title']}': next, {nxt['text'][0].lower() + nxt['text'][1:]}"
+                + (f" at {quest['location']}." if nxt["type"] != "reach" else "."))
+        for e in race_evolutions(state, meta):
+            say(f"you can evolve into {e['to']} now." if qualifies(state, e) else needs_text(e, meta) + ".")
+        if not R.lines:
+            say("nothing of note here.")
+        seen.append("hidden")
+
+
+def about(q, entries):
+    """The thing a question is about: a name match first, then the most shared words with a name or
+    description ("what is that beast?" -> the predator described as "a huge scarred beast")."""
+    hit = tracker.find(entries, q)
+    if hit:
+        return hit
+    words = {w for w in tracker.tokens(q) if len(w) > 3}
+    score, best = max(((len(words & set(tracker.tokens(e["name"] + " " + e.get("desc", "")))), e) for e in entries),
+                      key=lambda s: s[0], default=(0, None))
+    return best if score else None
+
+
+def card_gist(card, limit):
+    """A story card's text, condensed to whole sentences: what the advisor knows about a name."""
+    return scene.trim_sentence(re.sub(r"\s+", " ", card["text"]).strip(), limit)
+
+
+def advisor_speech(lines, meta):
+    """The advisor skill's words, written by the engine from its INSIGHT lines in the world's voice
+    ("Answer.", "Notice."), so they are always exactly right. The narrator never writes them."""
+    blocks = []
+    for line in lines:
+        m = re.match(r"\[INSIGHT\] (.+?) (reports|warns): (.+)", line)
+        if not m:
+            continue
+        name, how, text = m.groups()
+        voice = (meta.get("advisor_skills") or {}).get(name) or {}
+        sentence = text[0].upper() + text[1:]
+        if blocks and blocks[-1][0] == (name, how):
+            blocks[-1][1].append(sentence)
+        else:
+            lead = voice.get("warn" if how == "warns" else "answer") if isinstance(voice, dict) else None
+            blocks.append(((name, how), [lead, sentence] if lead else [sentence]))
+    return "\n\n".join("《" + " ".join(parts) + "》" for _, parts in blocks)
+
+
+def advisor_notices(save, state, meta, R):
+    """The advisor speaks up by itself, once per thing per scene: threats, concealed things,
+    quest targets that are here, and low HP."""
+    adv = advisor(state, meta)
+    if not adv:
+        return
+    sc, p = state["scene"], state["player"]
+    seen = sc.setdefault("noticed", [])
+
+    def notice(key, text):
+        if key not in seen:
+            seen.append(key)
+            R.lines.append(f"[INSIGHT] {adv[0]} warns: {text}")
+    for n in hostile_present(state):
+        notice("threat:" + n["name"], threat_text(meta, p, get_foe(save, state, n, meta)) + ".")
+    hidden = sum(i["hidden"] for i in sc["items"])
+    if hidden:
+        notice("hidden", f"something is concealed here ({hidden}). Ask for an analysis, or search.")
+    for q in tracker.active(state):
+        if q["location"].lower() != state["location"].lower():
+            continue
+        for o in q["objectives"]:
+            if not o["done"] and o["type"] != "reach":
+                there = tracker.find(sc["npcs"], o["target"]) or tracker.find(scene.visible_items(sc), o["target"])
+                if there:
+                    notice(f"quest:{q['id']}:{o['target']}", f"the target of '{q['title']}' is here: {there['name']}.")
+    if p["hp"] <= p["max_hp"] * 0.3:
+        notice("low_hp", f"your HP is {p['hp']}/{p['max_hp']}. Recover or retreat.")
+    elif "low_hp" in seen:
+        seen.remove("low_hp")
+
+
 # ---------------------------------------------------------------- quests
 def make_quest(save, state, meta, rng):
     index = save.index()
@@ -381,6 +535,8 @@ def resolve(save, state, action, rng, meta):
     support is allowed to happen: unsupported actions are refused, no time passes, no narration is written."""
     R = Result()
     p, sc = state["player"], state["scene"]
+    for m in state["npcs"].values():
+        m.pop("new", None)                  # whoever you met last turn is not meeting you for the first time now
     kind = action["kind"]
     minutes = TIME_COST.get(kind, 10)
     name = p["name"]
@@ -391,6 +547,21 @@ def resolve(save, state, action, rng, meta):
 
     item_q = action["item"] if action["item"].lower() != "none" else action["target"]
     target_q = action["target"] if action["target"].lower() != "none" else action["item"]
+    skill_q = action.get("skill") or "none"
+    adv = advisor(state, meta)
+    used = None                                                # a skill the player really has and is using
+    if kind in SKILL_KINDS and skill_q.lower() != "none":
+        used = next((t for t in p["techniques"] if tracker.name_match(skill_q, t)), None)
+        card = save.index().find(skill_q, kind="skill")
+        if not used and card and tracker.name_match(skill_q, card["name"]):   # a named skill, not a magic category
+            return refuse(f"You do not have the skill '{card['name']}'.")
+        if used:
+            c = save.index().find(used, kind="skill")
+            if c:
+                R.pins.append(c["id"])
+            if kind != "insight":
+                R.lines.append(f"[SKILL] {name} uses {used}.")
+    bonus = dice.SKILL_BONUS if used and kind != "insight" else 0
 
     if kind == "look":
         R.lines.append("[LOOK] The character takes in their surroundings.")
@@ -400,7 +571,7 @@ def resolve(save, state, action, rng, meta):
             R.lines.append("[SEARCH] The character searches carefully and finds nothing more of note.")
         else:
             r = dice.check(rng, p, "wis" if action["stat"] not in ("int", "wis") else action["stat"],
-                           meta.get("search_difficulty", "medium"))
+                           meta.get("search_difficulty", "medium"), bonus)
             R.lines.append("[SEARCH] " + r["line"])
             if r["success"]:
                 for i in hidden:
@@ -442,13 +613,21 @@ def resolve(save, state, action, rng, meta):
         else:
             R.lines.append(f"[USE] {name} uses the {it['name']}. It has no special mechanical effect.")
     elif kind == "talk":
-        npc = tracker.find(sc["npcs"], target_q)
-        if not npc:
+        npc, shop = tracker.find(sc["npcs"], target_q), scene.shop_here(sc)
+        if npc:
+            who = npc["name"]
+        elif shop and (tracker.name_match(target_q, shop["name"]) or scene.has_trade(meta, target_q, "")):
+            # "ask the vendor" at a market stall: someone is working it
+            who = shop["name"] if any(n["name"] == shop["name"] for n in sc["npcs"]) else f"the trader at {shop['name']}"
+        else:
             return refuse(f"There is no '{target_q}' here to talk to.")
-        R.lines.append(f"[TALK] {name} speaks with {npc['name']}.")
-        R.facts.append(f"{name} spoke with {npc['name']}.")
-        tracker.remember(state, npc["name"], state["location"], 1, "you talked with them", cap=1)
-        pl, done = tracker.progress(state, "talk", npc["name"])
+        R.lines.append(f"[TALK] {name} speaks with {who}.")
+        if shop and who in (shop["name"], f"the trader at {shop['name']}"):    # binding, so they cannot deny their own stock
+            R.lines.append(f"[TRADE] {who} sells exactly: "
+                           + ", ".join(f"{w['name']} ({w['price']} coins)" for w in shop["wares"]) + ". Nothing else.")
+        R.facts.append(f"{name} spoke with {who}.")
+        tracker.remember(state, who, state["location"], 1, "you talked with them", cap=1)
+        pl, done = tracker.progress(state, "talk", who)
         finish_quests(state, pl, done, R, meta)
     elif kind == "help":
         npc = tracker.find(sc["npcs"], target_q)
@@ -464,7 +643,7 @@ def resolve(save, state, action, rng, meta):
         if not npc:
             return refuse(f"There is no '{target_q}' here to attack.")
         foe = get_foe(save, state, npc, meta)
-        r = dice.attack(rng, p, foe)
+        r = dice.attack(rng, p, foe, bonus)
         R.lines.append("[ATTACK] " + r["line"])
         if r["hit"]:
             foe["hp"] -= r["damage"]
@@ -549,6 +728,10 @@ def resolve(save, state, action, rng, meta):
             R.lines.append(f"[SELL] {name} sells the {it['name']} to {shop['name']} for {price} coins. "
                            f"Coins now: {p['coins']}.")
             R.facts.append(f"{name} sold the {it['name']} for {price} coins at {state['location']}.")
+    elif kind == "insight":
+        if not adv:
+            return refuse("You have no skill that analyzes things for you. Try looking around or searching.")
+        analyze(save, state, meta, adv[0], target_q, R)
     elif kind == "evolve":
         known = race_evolutions(state, meta)
         ready = [e for e in known if qualifies(state, e)]
@@ -583,7 +766,7 @@ def resolve(save, state, action, rng, meta):
         R.facts.append(f"{name} accepted the quest '{q['title']}' from {q['giver']}.")
     else:  # check, other
         if kind == "check" or action["difficulty"] in ("very_hard", "impossible"):
-            r = dice.check(rng, p, action["stat"], action["difficulty"])
+            r = dice.check(rng, p, action["stat"], action["difficulty"], bonus)
             R.lines.append("[CHECK] " + r["line"])
         else:
             R.lines.append("[ACTION] A simple, harmless act. It succeeds and nothing else changes.")
@@ -592,7 +775,7 @@ def resolve(save, state, action, rng, meta):
     if kind in ("travel", "rest", "search"):
         maybe_encounter(rng, state, meta, minutes, R)
     # hostile creatures that were already here act against a player who is doing something else
-    if kind != "attack" and not R.refused:
+    if kind not in ("attack", "insight") and not R.refused:     # asking your skill takes no time at all
         for npc in hostile_present(state):
             if npc.get("fresh"):
                 continue
@@ -610,17 +793,23 @@ def resolve(save, state, action, rng, meta):
         R.events.append((state["clock"], state["location"], f"{name} fell at {state['location']}."))
     else:
         offer_evolution(state, meta, R)
+        advisor_notices(save, state, meta, R)
     for f in R.facts:
         tracker.add_fact(state, f)
     return R
 
 
 # ---------------------------------------------------------------- narrating
-def build_prompt(save, state, meta, user_input, lines):
+def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
     recent = save.recent(config.RECENT_TURNS)
     last_text = recent[-1]["narration"] if recent else ""
     index = save.index()
-    pins = list(state.get("pins", [])) if save.turn_count() < 4 else []
+    p = state["player"]
+    pins = (list(state.get("pins", [])) if save.turn_count() < 4 else []) + list(extra_pins)
+    for t in p["techniques"]:                        # your own skills: the narrator always knows what they do
+        c = index.find(t, kind="skill")
+        if c and tracker.name_match(t, c["name"]):
+            pins.append(c["id"])
     here = index.find(state["location"])
     if here and here["kind"] == "location":
         pins.append(here["id"])                      # so people can talk about who rules this place
@@ -630,7 +819,6 @@ def build_prompt(save, state, meta, user_input, lines):
             pins.append(c["id"])
     cards = index.select(user_input, last_text, pins)
     notes = "\n".join("- " + n for n in meta.get("narrator_notes", []))
-    p = state["player"]
     sections = [
         "WORLD STATE:\n" + "\n".join(filter(None, [
             f"Player: {p['name']}, a {p['race']} (level {p['level']}), HP {p['hp']}/{p['max_hp']}, power {ui.power_text(meta, p)}"
@@ -660,22 +848,27 @@ def build_prompt(save, state, meta, user_input, lines):
         " ".join(c["name"] + " " + " ".join(c["keywords"]) for c in index.cards))
     vocab = audit.known_words(facts, user_input, "\n".join(lines))
     audit_facts = facts + "\n\nENGINE RESULT:\n" + "\n".join(lines) + "\n\nPLAYER TEXT: " + user_input
-    return system, user, audit_facts, known, vocab
+    # canon characters who are not here (and not part of this turn's result) may be talked about, never act
+    here_now = {n["name"].lower() for n in state["scene"]["npcs"]} | {p["name"].lower()}
+    said = "\n".join(lines).lower()
+    absent = [c["name"] for c in index.cards if c["kind"] == "character" and not c.get("deprecated")
+              and c["name"].lower() not in here_now and c["name"].lower() not in said]
+    return system, user, audit_facts, known, vocab, absent
 
 
 def plain_narration(state, lines):
-    out = [re.sub(r"^\[[A-Z ]+\]\s*", "", l) for l in lines if "d20(" not in l]
+    out = [re.sub(r"^\[[A-Z ]+\]\s*", "", l) for l in lines if "d20(" not in l and not l.startswith("[INSIGHT]")]
     if any(l.startswith("[LOOK]") or l.startswith("[SCENE]") for l in lines):
         out.append(state["scene"]["summary"])
     return " ".join(out)
 
 
-def narrate(save, state, meta, user_input, lines, trace=None):
+def narrate(save, state, meta, user_input, lines, trace=None, pins=()):
     """Returns (narration, removed_count, rejected). A draft that breaks the rules is rewritten up to
     AUDIT_RETRIES times. If it still breaks them, the bad sentences are deleted and the rest is kept.
     Only if almost nothing is left does the game fall back to plain engine text. Style problems
     (talking about the player in the third person) ask for a rewrite but never delete anything."""
-    system, user, facts, known, vocab = build_prompt(save, state, meta, user_input, lines)
+    system, user, facts, known, vocab, absent = build_prompt(save, state, meta, user_input, lines, pins)
     name = state["player"]["name"]
     problems, draft = [], ""
     for _ in range(config.AUDIT_RETRIES + 1):
@@ -683,7 +876,7 @@ def narrate(save, state, meta, user_input, lines, trace=None):
                                        + "; ".join(p for _, p in problems[:4])
                                        + ". Rewrite it using only the facts above, and nothing new.")
         draft = llm.generate([{"role": "system", "content": system}, {"role": "user", "content": u}])
-        problems = audit.check(draft, facts, known, vocab) + audit.style_problems(draft, name)
+        problems = audit.check(draft, facts, known, vocab, absent) + audit.style_problems(draft, name)
         if trace is not None:
             trace.append({"draft": draft, "problems": [p for _, p in problems]})
         if not problems:
@@ -704,9 +897,13 @@ def run_turn(save, text, R, state, rec=None):
     ui.status_bar(state, meta)
     trace, removed, rejected = [], 0, False
     t0 = time.time()
+    speech = advisor_speech(R.lines, meta)
+    story = [l for l in R.lines if not l.startswith("[INSIGHT]")]    # the narrator never writes the advisor's words
     try:
-        if config.AUDIT == "off":
-            system, user, _, _, _ = build_prompt(save, state, meta, text, R.lines)
+        if speech and not story:              # only the advisor spoke: nothing happened out there to narrate
+            narration = ""
+        elif config.AUDIT == "off":
+            system, user, *_ = build_prompt(save, state, meta, text, story, R.pins)
             parts = []
             for piece in llm.stream_chat([{"role": "system", "content": system}, {"role": "user", "content": user}]):
                 parts.append(piece)
@@ -716,7 +913,7 @@ def run_turn(save, text, R, state, rec=None):
             trace.append({"draft": narration, "problems": []})
         else:
             ui.out("Narrating...")
-            narration, removed, rejected = narrate(save, state, meta, text, R.lines, trace)
+            narration, removed, rejected = narrate(save, state, meta, text, story, trace, R.pins)
             ui.out("\x1b[2K\r" + narration + "\n")
             if removed:
                 print(f"[audit] removed {removed} sentence(s) that invented names, objects or events.")
@@ -728,6 +925,9 @@ def run_turn(save, text, R, state, rec=None):
     except httpx.HTTPError as e:
         print(f"\n[model error: {e}. Turn not saved]")
         return False
+    if speech:
+        ui.out(("\n" if narration else "") + speech + "\n")
+        narration = (narration + "\n\n" + speech).strip()
     ui.engine_block(R.lines)
     save.add_turn(text, "\n".join(R.lines), narration, state, R.events)
     if rec is not None:
@@ -748,6 +948,10 @@ def take_turn(save, text):
         new_scene(save, state, meta, rng, state["location"])
     t0 = time.time()
     action = parse_action(state, text)
+    if action["kind"] in ("unclear", "talk", "check", "other", "look") and asks_advisor(state, meta, action):
+        action["kind"] = "insight"
+        if action["target"].lower() == "none":              # "Raphael, what is that beast?": the question is the target
+            action["target"] = re.sub(re.escape(advisor(state, meta)[0]), " ", text, flags=re.I).strip(" ,.!?\"'")
     rec = {"player_text": text, "action": action, "parse_seconds": round(time.time() - t0, 2)}
     if action["kind"] == "unclear":
         lines = hint(state)

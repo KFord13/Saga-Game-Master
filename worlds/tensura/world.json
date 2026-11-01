@@ -65,7 +65,8 @@
     "Race and class are separate. A Demon whose class is Otherworlder is a Demon by race. Never mix them up.",
     "Existence Value (EP) measures overall power. Never state or change the player's EP unless the ENGINE RESULT says so.",
     "Quests, items and new arrivals come only from the engine. If the ENGINE RESULT does not mention one, it does not exist.",
-    "Changes since the last visit are real and must be shown in the scene."
+    "Changes since the last visit are real and must be shown in the scene.",
+    "Never write words for the player's advisor skill (such as Raphael). The game shows its words to the player itself."
   ],
   "chargen": [
     {
@@ -463,5 +464,19 @@
         "skill": "Giant's Strength"
       }
     ]
+  },
+  "advisor_skills": {
+    "Raphael": {
+      "answer": "Answer.",
+      "warn": "Notice."
+    },
+    "Ciel": {
+      "answer": "Answer.",
+      "warn": "Notice."
+    },
+    "Manas": {
+      "answer": "Answer.",
+      "warn": "Notice."
+    }
   }
 }

@@ -1,9 +1,11 @@
 """Settings. Override any of these with environment variables (put them in ~/.config/sgm/env)."""
 import os
+import re
+import shutil
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 # Run `ollama list` and put the exact model name here (or export SGM_MODEL).
 MODEL = os.environ.get("SGM_MODEL") or os.environ.get("SAGA_MODEL") or "qwen3:8b"
@@ -15,8 +17,8 @@ KEEP_ALIVE = os.environ.get("SGM_KEEP_ALIVE", "30m")   # keep the model in VRAM 
 
 # Context window in tokens. 12288 fits an 8 GB GPU with Wayfarer-12B Q3_K_M once Ollama's flash
 # attention and q8_0 KV cache are on (scripts/ollama-tune.sh). Without them, 8192 is safer.
-NUM_CTX = int(os.environ.get("SGM_NUM_CTX", "12288"))
-BIG_CONTEXT = NUM_CTX >= 12000
+# set_context() below sets it, together with how much of the story the narrator sees.
+CTX_RANGE = (2048, 131072)
 
 # Thinking models (like qwen3) are slow and chatty for a narrator.
 # This asks Ollama to skip the thinking step. Auto-disabled if the model rejects it.
@@ -26,12 +28,23 @@ WORLDS_DIR = Path(os.environ.get("SGM_WORLDS_DIR", PROJECT_DIR / "worlds"))
 SAVE_DIR = Path(os.environ.get("SGM_SAVE_DIR", Path.home() / ".local/share/sgm/saves"))
 SLOTS = 3
 
-# How much of the story the narrator sees. These grow automatically with a bigger context.
-RECENT_TURNS = 3 if BIG_CONTEXT else 2          # earlier narrations, as a style reference only
-CARD_CHAR_BUDGET = 8000 if BIG_CONTEXT else 5000  # story cards injected per turn
 PIN_CHAR_LIMIT = 600                             # cards for the place and people present are trimmed to this
-JOURNAL_FACTS = 20 if BIG_CONTEXT else 10        # recent engine-written facts, in full
-STORY_DIGEST_CHARS = 1600 if BIG_CONTEXT else 800  # older facts, condensed day by day
+
+
+def set_context(n):
+    """Set the context size. How much of the story the narrator sees grows with it."""
+    global NUM_CTX, BIG_CONTEXT, RECENT_TURNS, CARD_CHAR_BUDGET, JOURNAL_FACTS, STORY_DIGEST_CHARS
+    n = int(n)
+    if not CTX_RANGE[0] <= n <= CTX_RANGE[1]:
+        raise ValueError(f"context must be between {CTX_RANGE[0]} and {CTX_RANGE[1]} tokens")
+    NUM_CTX, BIG_CONTEXT = n, n >= 12000
+    RECENT_TURNS = 3 if BIG_CONTEXT else 2              # earlier narrations, as a style reference only
+    CARD_CHAR_BUDGET = 8000 if BIG_CONTEXT else 5000    # story cards injected per turn
+    JOURNAL_FACTS = 20 if BIG_CONTEXT else 10           # recent engine-written facts, in full
+    STORY_DIGEST_CHARS = 1600 if BIG_CONTEXT else 800   # older facts, condensed day by day
+
+
+set_context(os.environ.get("SGM_NUM_CTX", "12288"))
 
 # Online research
 ONLINE_LOOKUP = os.environ.get("SGM_ONLINE", "on") == "on"   # look up unknown places mid-game
@@ -62,6 +75,55 @@ MAX_ACTIVE_QUESTS = 3
 # Debug log: one JSON line per turn, for tuning the narrator with real playtests.
 DEBUG = os.environ.get("SGM_DEBUG", "0") == "1"
 DEBUG_FILE = Path(os.environ.get("SGM_DEBUG_FILE", Path.home() / ".local/share/sgm/debug.jsonl"))
+
+# ---- changing the model settings while the game runs (the settings menu, /settings) ----
+ENV_FILE = Path(os.environ.get("SGM_ENV_FILE", Path.home() / ".config/sgm/env"))
+MODEL_NAME = re.compile(r"^[\w.:/@+-]+$")     # what Ollama model names look like; also safe in a shell file
+
+
+def update(model=None, director=None, num_ctx=None, temperature=None):
+    """Apply new model settings now; the next model call uses them. Checks everything before changing
+    anything. Returns the models that are no longer used, so the caller can free their GPU memory."""
+    global MODEL, DIRECTOR_MODEL
+    for m in (model, director):
+        if m is not None and not MODEL_NAME.match(m):
+            raise ValueError(f"not a model name: {m!r}")
+    if temperature is not None and not 0 <= float(temperature) <= 2:
+        raise ValueError("temperature must be between 0 and 2")
+    if num_ctx is not None:
+        set_context(num_ctx)
+    if temperature is not None:
+        NARRATOR_OPTIONS["temperature"] = float(temperature)
+    before, follow = {MODEL, DIRECTOR_MODEL}, DIRECTOR_MODEL == MODEL    # "same as narrator" keeps following
+    MODEL = model or MODEL
+    DIRECTOR_MODEL = director or (MODEL if follow else DIRECTOR_MODEL)
+    return sorted(before - {MODEL, DIRECTOR_MODEL})
+
+
+def save_settings(path=None):
+    """Write the current model settings into ~/.config/sgm/env, so the next start uses them too.
+    Only these keys' lines are replaced (commented examples and everything else stay); a copy of the
+    old file is kept as env.bak."""
+    path = Path(path or ENV_FILE)
+    values = {"SGM_MODEL": MODEL, "SGM_DIRECTOR_MODEL": DIRECTOR_MODEL if DIRECTOR_MODEL != MODEL else None,
+              "SGM_NUM_CTX": str(NUM_CTX), "SGM_TEMP": str(NARRATOR_OPTIONS["temperature"])}
+    lines = path.read_text().splitlines() if path.exists() else ["# SGM settings, loaded every time you start `sgm`."]
+    for key, val in values.items():
+        at = [i for i, l in enumerate(lines) if re.match(rf"\s*(export\s+)?{key}=", l)]
+        if val is None:                                   # same as the narrator: drop the override
+            lines = [l for i, l in enumerate(lines) if i not in at]
+        elif at:
+            lines[at[0]] = f'export {key}="{val}"'
+        else:
+            lines.append(f'export {key}="{val}"')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        shutil.copy(path, path.with_name(path.name + ".bak"))
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("\n".join(lines) + "\n")
+    tmp.replace(path)
+    return path
+
 
 # The app (tui.py)
 TYPEWRITER = os.environ.get("SGM_TYPEWRITER", "on") == "on"

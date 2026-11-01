@@ -38,6 +38,7 @@ SKIP_START = COMMON | {"he", "she", "they", "it", "you", "we", "there", "this", 
 NAME_VERBS = ("laughs|says|speaks|grunts|smiles|nods|shouts|steps|walks|approaches|appears|arrives|turns|growls|"
               "whispers|asks|replies|looks|stares|grins|sighs|waves|bows|enters|emerges|draws|attacks|calls|cries|"
               "snarls|mutters|frowns|chuckles|barks|hisses|bellows|snorts|scoffs|laughed|said|spoke|nodded|smiled")
+QUOTED = re.compile(r"[\"“《][^\"”》]*[\"”》]")      # dialogue, and an advisor skill's 《 》 words
 INITIAL_NAME = re.compile(r"^[\"“‘']?([A-Z][a-z]+)(?:\s+[A-Z][a-z]+)?\s+(?:" + NAME_VERBS + r")\b")
 
 AUDIT_SCHEMA = {"type": "object", "properties": {"violations": {"type": "array", "items": {"type": "string"}}},
@@ -79,8 +80,8 @@ def unknown_names(narration, known):
     for m in CAP.finditer(narration):
         word = m.group(1)
         before = narration[:m.start()].rstrip()
-        if not before or before[-1] in ".!?\n\"“‘'":
-            continue                        # sentence start or opening quote: the capital is just grammar
+        if not before or before[-1] in ".!?\n\"“”‘'《》":
+            continue                        # sentence start or a quote mark: the capital is just grammar
         w = re.sub(r"['’]s$", "", word.lower())
         if w in known or w in COMMON or word.isupper():
             continue
@@ -108,12 +109,21 @@ def sentence_problems(sentence, known, vocab):
     return probs
 
 
-def check(narration, facts, known, vocab=None):
-    """Return a list of (sentence_index, problem). Index -1 means the whole narration (judge layer)."""
+def check(narration, facts, known, vocab=None, absent=()):
+    """Return a list of (sentence_index, problem). Index -1 means the whole narration (judge layer).
+    `absent` are canon characters who are not here: they may be mentioned, but not act."""
     vocab = vocab if vocab is not None else known
-    out = []
+    acting = re.compile(r"(?<![\w'’])(" + "|".join(map(re.escape, sorted(absent, key=len, reverse=True)))
+                        + r")\s+(?:" + NAME_VERBS + r")\b") if absent else None
+    out, text, pos = [], narration or "", 0
+    masked = QUOTED.sub(lambda q: " " * len(q.group(0)), text)   # same length, so sentence offsets still line up
     for i, s in enumerate(sentences(narration)):
         out += [(i, p) for p in sentence_problems(s, known, vocab)]
+        start = text.find(s, pos)
+        pos = start + len(s)
+        m = acting.search(masked[start:pos]) if acting else None   # dialogue may name them; only acting is flagged
+        if m:
+            out.append((i, f"{m.group(1)} is not here and cannot act"))
     if config.AUDIT == "strict" and not out:
         out += [(-1, v) for v in llm_violations(facts, narration)]
     return out
@@ -138,7 +148,7 @@ def style_problems(narration, player_name):
     for a rewrite but never deletes sentences. Reported with index -2."""
     if not player_name:
         return []
-    outside = re.sub(r"[\"“][^\"”]*[\"”]", " ", narration)   # ignore quoted dialogue
+    outside = QUOTED.sub(" ", narration)   # ignore quoted dialogue and the advisor's words
     if re.search(r"(?<![\w'’])" + re.escape(player_name) + r"(?![\w])", outside):
         return [(-2, f"third person: address the player as 'you', not '{player_name}'")]
     return []

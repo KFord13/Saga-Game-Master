@@ -36,7 +36,7 @@ def migrate(old_dir, out=print):
         o = json.loads((wd / "world.json").read_text())
         n = json.loads((new / "world.json").read_text())
         carried = [k for k in ("canon_cutoff", "wiki", "start_hour", "starting_kits", "quest_hubs", "encounters",
-                                "shop_hubs", "price_list", "evolutions")
+                                "shop_hubs", "price_list", "evolutions", "advisor_skills")
                    if k in o and o[k] != n.get(k)]
         for k in carried:
             n[k] = o[k]

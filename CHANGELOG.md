@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.7.0
+Game
+- Advisor skills (world.json `advisor_skills`; in Tensura: Raphael, Ciel, Manas). If you have one, it
+  works as your inner AI:
+  - Ask it anything ("Raphael, what is that beast?", "talk to Raphael", "analyze this place").
+    It answers from what the engine knows: the EP of anyone here and whether you can win, how people
+    feel about you, items and prices, what a story card says about a name, your next quest steps,
+    what an evolution still needs. It finds hidden things without a roll. It never guesses: an
+    unknown name gets "no information".
+  - It speaks up by itself once per scene: hostile threats, something concealed, a quest target
+    that is here, low HP.
+  - Asking takes no time, no enemy gets a free attack, and there is no narrator call, so it is
+    instant. Its words are written by the engine in the world's voice ("Answer.", "Notice."),
+    inside 《 》, so they are always exactly right.
+- Skills: using a skill you have adds +5 to the roll and the narrator gets that skill's card.
+  Claiming a named skill you do not have ("I use Predator") is refused. Your own skills' cards
+  reach the narrator every turn, not only the first few.
+- Dialogue: spoken words go in quotes, your own quoted words are kept as you wrote them, and people
+  speak the way their story cards describe them. Talking to "the vendor" at a market stall talks
+  to whoever works it, and the engine tells the narrator exactly what they sell.
+- Story cards: a canon character who is not here may be talked about, but a sentence where they act
+  ("Rimuru walks in") is rewritten or removed.
+- People you meet for the first time no longer say they remember you.
+
+App
+- Dialogue is colored apart from the narration, and the advisor's 《 》 words in their own color.
+- Settings panel (F2 or /settings): narrator model, director model, context and temperature,
+  changed while the game runs. Apply, or apply and save as default (~/.config/sgm/env, the old file
+  kept as env.bak). Switching frees the old model's GPU memory and loads the new one right away.
+  In the plain terminal: /settings model N | director N|same | ctx N | temp X | save.
+
 ## 0.6.0
 Game
 - Coins: a number on your character (status bar, /stats, /inventory), not an item. The Merchant's

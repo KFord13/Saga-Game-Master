@@ -15,11 +15,13 @@ result the engine already decided. It never decides what exists or what happened
 ## Architecture (do not break these)
 - engine.py: parse_action -> resolve (dice, state) -> narrate -> audit -> save. Unsupported actions are
   refused in resolve() BEFORE the narrator is asked anything. Loot, EP growth (award_xp), the world moving
-  on (absence_events + new_scene), and the debug record all live here.
+  on (absence_events + new_scene), and the debug record all live here. Advisor skills (world.json
+  `advisor_skills`): their words are written by the engine (advisor_speech), never by the narrator.
 - tracker.py: inventory, quests, journal, places, story digest, name matching.
 - scene.py: generated once on arrival and saved. Hidden items never appear in narrator prompts.
-- audit.py: sentence-level rules (names, objects, sudden events, time skips) plus the third-person style
-  check (index -2: rewrite, never delete).
+- audit.py: sentence-level rules (names, objects, sudden events, time skips, absent canon characters
+  acting) plus the third-person style check (index -2: rewrite, never delete).
+- config.py: update() and save_settings() change the model settings live (settings panel, /settings).
 - llm.py: every call streams; JSON reading stops at the first complete object; token and time caps;
   progress and perf reported through ui.progress / ui.perf.
 - ui.py: plain-terminal output, with a backend hook the app replaces.

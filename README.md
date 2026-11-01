@@ -1,4 +1,4 @@
-# SGM: Saga GameMaster (v0.6)
+# SGM: Saga GameMaster (v0.7)
 
 A local text adventure for anime worlds. Python owns the truth (dice, inventory, quests, the scene,
 the world clock). The model only reads your input and describes what the engine already decided.
@@ -15,7 +15,7 @@ the world clock). The model only reads your input and describes what the engine 
 
 In the app: type `/` for commands, Tab completes, up/down choose (or recall earlier inputs),
 Esc closes suggestions / shows the story instantly / jumps back to the latest, PgUp/PgDn scroll,
-ctrl+q quits. Hold Shift while dragging to select text (or set SGM_MOUSE=off).
+F2 (or /settings) changes the model, context and temperature while you play, ctrl+q quits. Hold Shift while dragging to select text (or set SGM_MOUSE=off).
 
 ## How the game stays honest
 - Your text is read as one action. Fragments ("sword") are refused and cost nothing.
@@ -31,7 +31,7 @@ ctrl+q quits. Hold Shift while dragging to select text (or set SGM_MOUSE=off).
   day-by-day digest of everything older, all written by the engine, never by the narrator.
 
 ## Settings (~/.config/sgm/env)
-SGM_MODEL, SGM_NUM_CTX (12288), SGM_AUDIT (rules|strict|names|off), SGM_DEBUG=1 (per-turn log),
+SGM_MODEL, SGM_DIRECTOR_MODEL, SGM_NUM_CTX (12288), SGM_TEMP (0.8), SGM_AUDIT (rules|strict|names|off), SGM_DEBUG=1 (per-turn log),
 SGM_TYPEWRITER=off, SGM_TYPE_SPEED (450), SGM_MOUSE=off.
 
 ## Tests

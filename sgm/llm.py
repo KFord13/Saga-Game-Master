@@ -98,34 +98,56 @@ def _vram_note(model):
                       f"or a smaller quantization.")
 
 
+def list_models():
+    """Names of the models installed in Ollama (raises if Ollama cannot be reached)."""
+    r = httpx.get(f"{config.OLLAMA_URL}/api/tags", timeout=5)
+    r.raise_for_status()
+    return [m["name"] for m in r.json().get("models", [])]
+
+
+def warm(model):
+    """Load one model into VRAM with the current context and learn whether it accepts think=false.
+    Returns an error string, or None when the model is ready."""
+    for _ in range(2):
+        p = _payload([{"role": "user", "content": "hi"}], False, model=model)
+        p["options"]["num_predict"] = 1
+        try:
+            r = httpx.post(f"{config.OLLAMA_URL}/api/chat", json=p, timeout=900)
+        except Exception as e:
+            return f"Model warmup failed for {model}: {e}"
+        if r.status_code == 400 and "think" in p:
+            _think_rejected.add(model)   # this model does not support the think flag
+            continue
+        if r.status_code != 200:
+            return f"Model warmup failed for {model}: HTTP {r.status_code} {r.text[:200]}"
+        break
+    _vram_note(model)
+    return None
+
+
+def unload(model):
+    """Free a model's GPU memory now instead of after KEEP_ALIVE (two models rarely fit in 8 GB)."""
+    try:
+        httpx.post(f"{config.OLLAMA_URL}/api/generate", json={"model": model, "keep_alive": 0}, timeout=30)
+    except httpx.HTTPError:
+        pass
+
+
 def check():
     """Return an error string if Ollama or a model is not ready, else None.
     Also warms the models into VRAM so the first turn is not slow."""
     ui.status("Loading the model")
     try:
-        r = httpx.get(f"{config.OLLAMA_URL}/api/tags", timeout=5)
-        r.raise_for_status()
+        names = list_models()
     except Exception as e:
         return f"Cannot reach Ollama at {config.OLLAMA_URL} ({e}). Is the service running?"
-    names = [m["name"] for m in r.json().get("models", [])]
     for model in dict.fromkeys([config.MODEL, config.DIRECTOR_MODEL]):
         if model not in names and f"{model}:latest" not in names:
             return (f"Model '{model}' is not installed. Installed: {', '.join(names) or 'none'}. "
                     f"Set SGM_MODEL (and optionally SGM_DIRECTOR_MODEL) to one of those.")
-        for _ in range(2):
-            p = _payload([{"role": "user", "content": "hi"}], False, model=model)
-            p["options"]["num_predict"] = 1
-            try:
-                r = httpx.post(f"{config.OLLAMA_URL}/api/chat", json=p, timeout=900)
-            except Exception as e:
-                return f"Model warmup failed for {model}: {e}"
-            if r.status_code == 400 and "think" in p:
-                _think_rejected.add(model)   # this model does not support the think flag
-                continue
-            if r.status_code != 200:
-                return f"Model warmup failed for {model}: HTTP {r.status_code} {r.text[:200]}"
-            break
-        _vram_note(model)
+        err = warm(model)
+        if err:
+            return err
     return None
 
 

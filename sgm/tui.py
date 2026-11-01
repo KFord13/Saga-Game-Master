@@ -18,8 +18,8 @@ import traceback
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, VerticalScroll
-from textual.widgets import Input, Static
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Button, Input, Select, Static
 
 from . import config, ui, world
 
@@ -28,10 +28,12 @@ DIM, FAINT, BAR_BG = "#8a8a8a", "#5c5c5c", "#262626"
 TAG_COLORS = {
     "ATTACK": RED, "COUNTER": RED, "THREAT": RED, "ENCOUNTER": YELLOW, "CHECK": YELLOW, "SEARCH": YELLOW,
     "RESULT": "#abb2bf", "LOOT": GREEN, "TAKE": GREEN, "DROP": GREEN, "USE": GREEN, "XP": GREEN, "LEVEL UP": GREEN,
-    "BUY": YELLOW, "SELL": YELLOW,
+    "BUY": YELLOW, "SELL": YELLOW, "TRADE": YELLOW,
     "TRAVEL": BLUE, "REST": BLUE, "TALK": BLUE, "HELP": BLUE, "LOOK": BLUE, "SCENE": BLUE, "ACTION": BLUE,
     "QUEST": CYAN, "QUEST COMPLETE": CYAN, "WORLD VOICE": VIOLET, "WORLD": VIOLET, "ENGINE": YELLOW,
+    "INSIGHT": CYAN, "SKILL": VIOLET,
 }
+DIALOGUE, ADVISOR = "#e6c99a", f"italic {CYAN}"     # people speaking, and an advisor skill's 《 》 words
 FLAVOR = {
     "Loading the model": "Waking the model", "Reading your action": "Interpreting your intent",
     "Building the scene": "Weaving the scene", "Narrating": "Narrating", "Checking the narration": "Checking continuity",
@@ -41,9 +43,19 @@ FLAVOR = {
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 TAG = re.compile(r"^\[([A-Z ]+)\]\s*")
 DICE = re.compile(r"d20\((\d+)\)")
-SYSTEM_PREFIXES = ("[audit]", "[interrupted", "[model error", "[debug", "[researched", "[could not")
+SYSTEM_PREFIXES = ("[audit]", "[interrupted", "[model error", "[debug", "[researched", "[could not", "[settings]")
+SPEECH = re.compile(r"《[^》]*》?|“[^”]*”?|\"[^\"]*\"?")
 MAIN_PROMPTS = (">", "> ")
 ARG_COMMANDS = {"/card", "/research", "/abandon", "/cards"}
+
+
+def story_text(line):
+    """Story text with dialogue set apart from narration: people's words in one color, the advisor
+    skill's 《 》 words in another. Styled in full, then sliced while it types, so colors never jump."""
+    t = Text(line)
+    for m in SPEECH.finditer(line):
+        t.stylize(ADVISOR if m.group(0).startswith("《") else DIALOGUE, m.start(), m.end())
+    return t
 
 
 def blend(c1, c2, t):
@@ -146,6 +158,7 @@ class SGMApp(App):
         Binding("escape", "escape", show=False, priority=True),
         Binding("pageup", "page_up", show=False),
         Binding("pagedown", "page_down", show=False),
+        Binding("f2", "settings", show=False, priority=True),
     ]
     CSS = f"""
     Screen {{ layout: vertical; }}
@@ -166,6 +179,11 @@ class SGMApp(App):
     #activity {{ height: 1; padding: 0 2; }}
     #entry {{ border: round #555555; background: transparent; padding: 0 1; height: 3; width: 100%; }}
     #entry:focus {{ border: round {ACCENT}; }}
+    #settings {{ display: none; height: auto; border: round {ACCENT}; padding: 0 1; margin: 0 1; }}
+    #settings .srow {{ height: auto; width: 100%; }}
+    #settings .slabel {{ width: 18; padding: 1 0 0 0; color: {DIM}; }}
+    #settings Select, #settings Input {{ width: 1fr; }}
+    #settings Button {{ margin: 0 1 0 0; }}
     #footer {{ height: 1; padding: 0 2; }}
     #keys {{ width: 1fr; color: #666666; }}
     #meta {{ width: auto; color: #666666; }}
@@ -206,6 +224,19 @@ class SGMApp(App):
     def compose(self) -> ComposeResult:
         yield Static("", id="status")
         yield VerticalScroll(id="log")
+        with Vertical(id="settings"):
+            yield Static(Text.assemble(("Model settings", "bold"), ("   enter applies · tab next field · esc closes", DIM)))
+            for label, widget in (("Narrator model", Select([(config.MODEL, config.MODEL)], allow_blank=False, id="set_model")),
+                                  ("Director model", Select([("same as narrator", "same")], allow_blank=False, id="set_director")),
+                                  ("Context (tokens)", Input(id="set_ctx")), ("Temperature", Input(id="set_temp"))):
+                with Horizontal(classes="srow"):
+                    yield Static(label, classes="slabel")
+                    yield widget
+            yield Static("", id="set_note")
+            with Horizontal(classes="srow"):
+                yield Button("Apply", id="set_apply", variant="primary")
+                yield Button("Apply and save as default", id="set_save")
+                yield Button("Close", id="set_close")
         yield Static("", id="suggest")
         yield Static("", id="activity")
         yield Input(id="entry")
@@ -279,9 +310,9 @@ class SGMApp(App):
             if after:
                 after()
             if text is not None and self.typewriter and not self._skip:
-                self._typing = {"body": body, "text": text, "shown": 0}
+                self._typing = {"body": body, "text": text, "styled": story_text(text), "shown": 0}
             elif text is not None:
-                body.update(Text(text))
+                body.update(story_text(text))
         if not self._queue and self._typing is None:
             self._skip = False
 
@@ -290,7 +321,7 @@ class SGMApp(App):
         if t is None:
             return
         t["shown"] = min(len(t["text"]), t["shown"] + max(1, config.TYPE_SPEED // 30))
-        t["body"].update(Text(t["text"][:t["shown"]]))
+        t["body"].update(t["styled"][:t["shown"]])
         if t["shown"] >= len(t["text"]):
             self._typing = None
             self._pump()
@@ -298,7 +329,7 @@ class SGMApp(App):
     def finish_animations(self):
         """Show everything that is still typing or waiting, right now."""
         if self._typing:
-            self._typing["body"].update(Text(self._typing["text"]))
+            self._typing["body"].update(self._typing["styled"])
             self._typing = None
         self._skip = True
         self._pump()
@@ -438,11 +469,11 @@ class SGMApp(App):
             return
         if self._live is None:
             marker = Text("●", style=ACCENT) if not self._msg_started else Text(" ")
-            self._live_body = Static(Text(text), classes="body")
+            self._live_body = Static(story_text(text), classes="body")
             self._live = Horizontal(Static(marker, classes="marker"), self._live_body, classes="row")
             self._log().mount(self._live)
         else:
-            self._live_body.update(Text(text))
+            self._live_body.update(story_text(text))
 
     def set_activity(self, label):
         if label:
@@ -568,9 +599,16 @@ class SGMApp(App):
         self._update_footer()
 
     def on_input_changed(self, event: Input.Changed):
-        self._update_suggestions(event.value)
+        if event.input.id == "entry":
+            self._update_suggestions(event.value)
 
     def action_complete(self):
+        if self._settings_open():
+            self.screen.focus_next()
+            return
+        self._complete()
+
+    def _complete(self):
         if not self.sugg:
             return
         entry = self.query_one("#entry", Input)
@@ -580,8 +618,9 @@ class SGMApp(App):
 
     # ------------------------------------------------------------ input
     def on_input_submitted(self, event: Input.Submitted):
-        if not self.waiting:
-            return                       # the game is busy; keep what was typed
+        if event.input.id != "entry":
+            self._apply_settings(save=False)         # enter in a settings field
+            return
         text = event.value
         if self.sugg and self.sel_explicit:
             choice = self.sugg[self.sel][0]
@@ -591,6 +630,14 @@ class SGMApp(App):
                 self._update_suggestions(choice)
                 return
             text = choice.strip()
+        if text.strip().lower() == "/settings":             # the panel, even while the game is busy
+            event.input.value = ""
+            self.sugg = []
+            self._render_suggestions()
+            self.action_settings()
+            return
+        if not self.waiting:
+            return                       # the game is busy; keep what was typed
         self.finish_animations()
         event.input.value = ""
         self.sugg = []
@@ -608,7 +655,7 @@ class SGMApp(App):
         self.answers.put(text)
 
     def on_key(self, event):
-        if event.key not in ("up", "down"):
+        if event.key not in ("up", "down") or self._settings_open():
             return
         if self.sugg:
             self.sel = (self.sel + (1 if event.key == "down" else -1)) % len(self.sugg)
@@ -676,7 +723,9 @@ class SGMApp(App):
 
     # ------------------------------------------------------------ actions
     def action_escape(self):
-        if self.sugg:
+        if self._settings_open():
+            self._close_settings()
+        elif self.sugg:
             self.sugg = []
             self._render_suggestions()
         elif self._typing or self._queue:
@@ -695,6 +744,69 @@ class SGMApp(App):
     def action_page_down(self):
         log = self._log()
         log.scroll_page_down(animate=False)
+
+    # ------------------------------------------------------------ the settings panel (F2, /settings)
+    def _settings_open(self):
+        return self.query_one("#settings").display
+
+    def action_settings(self):
+        if self._settings_open():
+            self._close_settings()
+            return
+        from . import llm
+        try:
+            installed = llm.list_models()
+        except Exception:
+            installed = []
+        models = list(dict.fromkeys(installed + [config.MODEL, config.DIRECTOR_MODEL]))
+        self.query_one("#set_model", Select).set_options([(m, m) for m in models])
+        self.query_one("#set_model", Select).value = config.MODEL
+        self.query_one("#set_director", Select).set_options([("same as narrator", "same")] + [(m, m) for m in models])
+        self.query_one("#set_director", Select).value = "same" if config.DIRECTOR_MODEL == config.MODEL else config.DIRECTOR_MODEL
+        self.query_one("#set_ctx", Input).value = str(config.NUM_CTX)
+        self.query_one("#set_temp", Input).value = str(config.NARRATOR_OPTIONS["temperature"])
+        self.query_one("#set_note", Static).update(Text(
+            "Changes apply from the next model call. On an 8 GB GPU, more than 8,192 tokens of context needs "
+            "scripts/ollama-tune.sh." + ("" if installed else "  (Ollama did not answer: only the current models are listed.)"),
+            style=DIM))
+        self.query_one("#settings").display = True
+        self.query_one("#set_model", Select).focus()
+
+    def _close_settings(self):
+        self.query_one("#settings").display = False
+        self.query_one("#entry", Input).focus()
+
+    def on_button_pressed(self, event: Button.Pressed):
+        if event.button.id == "set_close":
+            self._close_settings()
+        elif event.button.id in ("set_apply", "set_save"):
+            self._apply_settings(save=event.button.id == "set_save")
+
+    def _apply_settings(self, save):
+        """Read the panel, then change the settings in the background (loading a model takes a while)."""
+        from . import main
+        director = self.query_one("#set_director", Select).value
+        model = self.query_one("#set_model", Select).value
+        changes = {"model": model, "director": model if director == "same" else director,
+                   "num_ctx": self.query_one("#set_ctx", Input).value.strip(),
+                   "temperature": self.query_one("#set_temp", Input).value.strip()}
+        say = lambda s: self.post(self._render_line, "[settings] " + s, False)
+        self._close_settings()
+
+        def work():
+            try:
+                err = main.apply_settings(say, **changes)
+            except ValueError as e:                   # not a number
+                err = str(e)
+            if err:
+                say(f"Not changed: {err}.")
+                return
+            say(f"Now using {config.MODEL} (director {config.DIRECTOR_MODEL}), {config.NUM_CTX:,} tokens of context, "
+                f"temperature {config.NARRATOR_OPTIONS['temperature']}.")
+            if save:
+                say(f"Saved as your default in {config.save_settings()}.")
+            self.post(self._update_footer)
+        threading.Thread(target=work, daemon=True).start()
 
 
 def _default_runner():

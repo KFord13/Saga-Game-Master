@@ -16,6 +16,7 @@ os.environ["SGM_DEBUG"] = "0"
 sys.path.insert(0, str(ROOT))
 
 from sgm import audit, config, db, engine, llm, scene, tui, ui  # noqa: E402
+from textual.widgets import Button  # noqa: E402
 
 CAVE = {"summary": "A damp cave with a low ceiling.", "features": ["stone walls"],
         "items": [{"name": "flat stone", "desc": "a smooth stone", "hidden": False}],
@@ -102,6 +103,50 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
         app.ctx.update(evolve=["Hobgoblin"])
         self.assertEqual(first("evo"), ["evolve into Hobgoblin"])
         self.assertEqual(first(""), [])
+
+    def test_dialogue_is_set_apart_from_narration(self):
+        t = tui.story_text('The goblin grins. "Welcome!" 《Notice. It is lying.》')
+        styles = {t.plain[s.start:s.end]: str(s.style) for s in t.spans}
+        self.assertEqual(styles['"Welcome!"'], tui.DIALOGUE)
+        self.assertEqual(styles["《Notice. It is lying.》"], tui.ADVISOR)
+        self.assertEqual(t[:17].spans, [])                                  # the narration part stays plain
+        self.assertEqual(str(tui.story_text('He says "Wai')[8:].spans[0].style), tui.DIALOGUE)   # colored while typing
+
+    async def test_settings_panel_changes_the_model_while_the_game_runs(self):
+        saved = (config.MODEL, config.DIRECTOR_MODEL, config.NUM_CTX, llm.list_models, llm.warm, llm.unload)
+        llm.list_models = lambda: ["model-a:7b", "model-b:12b"]
+        llm.warm = llm.unload = lambda m: None
+        config.MODEL = config.DIRECTOR_MODEL = "model-a:7b"
+        app = tui.SGMApp(runner=lambda: input("> "))
+        try:
+            async with app.run_test(size=(90, 40)) as pilot:
+                await pilot.press("f2")
+                self.assertTrue(app._settings_open())
+                app.query_one("#set_model").value = "model-b:12b"
+                app.query_one("#set_ctx").value = "8192"
+                app.query_one("#set_apply", Button).press()
+                for _ in range(100):
+                    await pilot.pause(0.05)
+                    if config.MODEL == "model-b:12b":
+                        break
+                self.assertEqual((config.MODEL, config.DIRECTOR_MODEL, config.NUM_CTX), ("model-b:12b", "model-b:12b", 8192))
+                self.assertFalse(app._settings_open())
+                await pilot.pause(0.2)
+                self.assertIn("model-b:12b", str(app.query_one("#meta").render()))     # the footer shows it
+                for _ in range(100):                                                       # typing /settings opens it too
+                    if app.waiting:
+                        break
+                    await pilot.pause(0.05)
+                app.query_one("#entry").value = "/sett"                           # picked from autocomplete
+                await pilot.pause(0.1)
+                await pilot.press("down", "enter")
+                self.assertTrue(app._settings_open())
+                await pilot.press("escape")
+                self.assertFalse(app._settings_open())
+        finally:
+            config.MODEL, config.DIRECTOR_MODEL = saved[:2]
+            config.set_context(saved[2])
+            llm.list_models, llm.warm, llm.unload = saved[3:]
 
     async def test_tab_completes_and_enter_runs_the_highlighted_choice(self):
         got = []

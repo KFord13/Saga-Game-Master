@@ -16,6 +16,7 @@ COMMANDS = [
     ("/cards", "[word]", "count story cards, or search them by name"),
     ("/card", "NAME", "read one story card"),
     ("/research", "NAME", "look a name up on the wiki and add it as a card"),
+    ("/settings", "", "change the model, context and temperature (in the app also F2)"),
     ("/debug", "", "what happened behind the scenes last turn (SGM_DEBUG=1)"),
     ("/undo", "", "rewind the last turn"),
     ("/retry", "", "rewind and redo the last turn with new dice"),
@@ -48,6 +49,65 @@ def new_game(slot):
     save = db.Save(slot)
     save.init_new(state, intro, meta, cards)
     return save
+
+
+def settings_text(installed=()):
+    same = config.DIRECTOR_MODEL == config.MODEL
+    lines = ["MODEL SETTINGS (used from the next model call on)",
+             f"  narrator model  {config.MODEL}",
+             f"  director model  {config.DIRECTOR_MODEL}" + ("  (same as narrator)" if same else ""),
+             f"  context         {config.NUM_CTX:,} tokens",
+             f"  temperature     {config.NARRATOR_OPTIONS['temperature']}"]
+    if installed:
+        lines += ["Installed models:"] + [f"  {i}) {m}" for i, m in enumerate(installed, 1)]
+    lines.append("Change: /settings model N | director N|same | ctx N | temp X | save")
+    return "\n".join(lines)
+
+
+def apply_settings(out=print, **changes):
+    """Change the model settings while the game runs: free the GPU memory of a model no longer used,
+    and load the new one now so the next turn is not slow. Returns an error string, or None."""
+    try:
+        installed = llm.list_models()
+    except Exception:
+        installed = []
+    for m in (changes.get("model"), changes.get("director")):
+        if m and installed and m not in installed and f"{m}:latest" not in installed:
+            return f"'{m}' is not installed. Installed: {', '.join(installed)}"
+    before = (config.MODEL, config.DIRECTOR_MODEL, config.NUM_CTX)
+    try:
+        dropped = config.update(**changes)
+    except ValueError as e:
+        return str(e)
+    for m in dropped:
+        llm.unload(m)
+    if (config.MODEL, config.DIRECTOR_MODEL, config.NUM_CTX) != before:
+        for m in dict.fromkeys([config.MODEL, config.DIRECTOR_MODEL]):
+            out(f"Loading {m} with {config.NUM_CTX:,} tokens of context...")
+            err = llm.warm(m)
+            if err:
+                return err
+    return None
+
+
+def settings_command(arg, out=print):
+    """/settings in the plain terminal: show the model settings, or change one of them."""
+    key, _, val = arg.partition(" ")
+    key, val = key.lower(), val.strip()
+    try:
+        installed = llm.list_models()
+    except Exception:
+        installed = []
+    pick = lambda v: installed[int(v) - 1] if v.isdigit() and 0 < int(v) <= len(installed) else v
+    changes = {"model": {"model": pick(val)}, "director": {"director": config.MODEL if val == "same" else pick(val)},
+               "ctx": {"num_ctx": val}, "temp": {"temperature": val}}.get(key) if val else None
+    if key == "save":
+        out(f"Saved to {config.save_settings()}. The next start uses these settings.")
+    elif changes:
+        err = apply_settings(out, **changes)
+        out(f"Not changed: {err}." if err else settings_text())
+    else:
+        out(settings_text(installed))
 
 
 def show_stats(state, meta):
@@ -98,6 +158,8 @@ def play(save):
                     st["seeds"] = [x for x in st["seeds"] if x.get("quest") != q["id"]]
                     save.update_state(st)
                     print(f"Abandoned '{q['title']}'.")
+            elif cmd == "settings":
+                settings_command(arg)
             elif cmd == "debug":
                 print(debuglog.report())
             elif cmd == "scene":

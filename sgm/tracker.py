@@ -160,7 +160,8 @@ def remember(state, name, location, change=0, note="", cap=3):
     """Fixed rules, no model: disposition moves by `change` within -3..3, and a positive change never
     lifts it above `cap` (talking alone makes acquaintances, not friends). Notes are engine-written."""
     from .ui import fmt_clock
-    m = state["npcs"].setdefault(npc_key(name, location), {"met": state["clock"], "disposition": 0, "notes": []})
+    m = state["npcs"].setdefault(npc_key(name, location), {"met": state["clock"], "disposition": 0, "notes": [],
+                                                           "new": True})    # cleared when the next turn starts
     d = m["disposition"]
     m["disposition"] = max(d, min(cap, d + change)) if change > 0 else max(-3, d + change)
     if note and not (m["notes"] and m["notes"][-1].endswith(": " + note)):    # no "you attacked them" x5
@@ -171,7 +172,8 @@ def remember(state, name, location, change=0, note="", cap=3):
 
 def memory_text(label, m):
     from .ui import fmt_clock
-    return (f"- {label}: met you {fmt_clock(m['met'])}, {FEELINGS[m['disposition']]} ({m['disposition']:+d})."
+    met = "is meeting you for the first time right now" if m.get("new") else f"met you {fmt_clock(m['met'])}"
+    return (f"- {label}: {met}, {FEELINGS[m['disposition']]} ({m['disposition']:+d})."
             + (" " + "; ".join(m["notes"]) + "." if m["notes"] else ""))
 
 
