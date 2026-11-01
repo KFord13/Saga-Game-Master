@@ -273,7 +273,7 @@ class SGMApp(App):
         self.last_perf = ""
         self.sugg, self.sel, self.sel_explicit = [], 0, False
         self.ctx = {"items": [], "npcs": [], "exits": [], "inventory": [], "hub": False, "cards": [],
-                    "wares": [], "sellable": [], "evolve": []}
+                    "wares": [], "sellable": [], "evolve": [], "party": []}
         self._cards_world = None
         self._queue = collections.deque()  # widgets waiting to be shown, in order
         self._typing = None                # the line currently typing itself out
@@ -481,6 +481,10 @@ class SGMApp(App):
         if active:
             sep()
             t.append(f"{len(active)} quest{'s' if len(active) > 1 else ''}", style=CYAN)
+        party = state.get("party") or []
+        if party:
+            sep()
+            t.append(f"{len(party)} all{'ies' if len(party) > 1 else 'y'}", style=GREEN)
         self.status_text = t.plain
         self.query_one("#status", Static).update(t)
 
@@ -635,6 +639,7 @@ class SGMApp(App):
         self.ctx["exits"] = [e["label"] for e in sc.get("exits", [])]
         self.ctx["inventory"] = [i["name"] if isinstance(i, dict) else str(i) for i in state["player"].get("inventory", [])]
         self.ctx["evolve"] = list(state.get("evolution_offer") or [])
+        self.ctx["party"] = [c["name"] for c in state.get("party") or []]
         try:
             from . import scene as scene_mod, tracker
             self.ctx["hub"] = bool(sc) and scene_mod.can_offer_quest(meta, state)
@@ -675,6 +680,8 @@ class SGMApp(App):
         options += [(f"take the {i}", "item here") for i in self.ctx["items"]]
         options += [(f"talk to {n}", "present") for n in self.ctx["npcs"]]
         options += [(f"help {n}", "present") for n in self.ctx["npcs"]]
+        options += [(f"recruit {n}", "ask them to join you") for n in self.ctx["npcs"] if n not in self.ctx["party"]]
+        options += [(f"dismiss {n}", "your companion") for n in self.ctx["party"]]
         options += [(f"attack {n}", "present") for n in self.ctx["npcs"]]
         options += [(f"go {e}", "exit") for e in self.ctx["exits"]]
         options += [(f"use the {i}", "you carry it") for i in self.ctx["inventory"]]

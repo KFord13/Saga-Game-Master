@@ -37,7 +37,7 @@ def A(kind, **kw):
 class Mock:
     """Stands in for the model. Queue up what it should answer."""
     def __init__(self):
-        self.actions, self.scenes, self.quests, self.audits, self.drafts = [], [], [], [], []
+        self.actions, self.scenes, self.quests, self.audits, self.drafts, self.thoughts = [], [], [], [], [], []
         self.gen_calls, self.last_user, self.last_system = 0, "", ""
 
     def json_chat(self, msgs, schema, **k):
@@ -51,7 +51,10 @@ class Mock:
             return self.audits.pop(0) if self.audits else {"violations": []}
         return None
 
-    def generate(self, msgs):
+    def generate(self, msgs, **k):
+        if msgs[0]["content"].startswith(engine.THOUGHT_PROMPT[:40]):       # an NPC's private thought
+            self.last_thought_prompt = msgs[0]["content"]
+            return self.thoughts.pop(0) if self.thoughts else "This one seems kind."
         self.gen_calls += 1
         self.last_system, self.last_user = msgs[0]["content"], msgs[1]["content"]
         return self.drafts.pop(0) if self.drafts else "You stand in the damp cave."
@@ -730,16 +733,24 @@ class StrictGameTests(unittest.TestCase):
 
     def test_people_you_deal_with_get_a_private_thought(self):
         self.meet("Gobta")
+        self.m.thoughts.append("I like this one, they smell of the forest.")
         self.turn(A("talk", target="Gobta"))
         self.assertIn("[THOUGHT] Gobta is friendly toward you.", self.engine_text())   # the engine picks who and how
-        self.assertIn("(Name thinks: ...)", self.m.last_system)                        # the narrator only words it
+        said = self.save.recent(1)[0]["narration"]
+        self.assertTrue(said.endswith("\n\n(Gobta thinks: I like this one, they smell of the forest.)"))
+        self.assertIn("Gobta is friendly toward you", self.m.last_thought_prompt)     # it knows how they feel
+        self.assertIn("WHO THEY ARE: Race: Hobgoblin", self.m.last_thought_prompt)     # and who they are (card)
+        self.assertIn("THE PLAYER: Vine, a Giant, EP 80,000", self.m.last_thought_prompt)   # and who you are
+        self.assertNotIn("[THOUGHT]", self.m.last_user)                               # the narrator never writes it
         self.turn(A("look"))
-        self.assertNotIn("[THOUGHT]", self.engine_text())                              # only the one you dealt with
-        st = self.kill("a lone wild beast")
+        self.assertNotIn("thinks:", self.save.recent(1)[0]["narration"])              # only the one you dealt with
+        for bad in ("This one reminds me of Zorgblat.",                              # an invented name
+                    "Gobta feels happy to serve.", "Hello there!"):                    # third person, too thin
+            self.m.thoughts.append(bad)
+            self.turn(A("talk", target="Gobta"))
+            self.assertNotIn("thinks:", self.save.recent(1)[0]["narration"], bad)
+        self.kill("a lone wild beast")
         self.assertNotIn("[THOUGHT]", self.engine_text())                              # the dead do not think
-        self.assertIn("(Name thinks", self.m.last_system)
-        self.assertFalse(audit.check("(Gobta thinks: this one is kind.)", "", audit.known_words("Gobta"),
-                                     audit.known_words("Gobta"), []))
 
     def test_the_game_shows_how_it_read_your_action(self):
         self.assertEqual(engine.intent_text(A("attack", target="a lone wild beast", skill="Blade Transformation")),
@@ -760,6 +771,106 @@ class StrictGameTests(unittest.TestCase):
         self.assertIn("says exactly those words", self.m.last_system)
         self.assertIn("the way their CARDS describe them", self.m.last_system)
 
+    # ---------------- v0.8: companions ----------------
+    def loyal(self, *names):
+        """People present who already trust you completely."""
+        st = self.save.state()
+        for n in names:
+            st["scene"]["npcs"].append({"name": n, "desc": "", "hostile": False, "power": 100})
+            tracker.remember(st, n, st["location"], 3, "you helped them a lot")
+        self.save.update_state(st)
+
+    def test_only_people_who_trust_you_will_join(self):
+        self.meet("Gobta")
+        self.assertEqual(self.turn(A("recruit", target="Gobta")), 0)            # never met
+        self.turn(A("talk", target="Gobta"))
+        self.assertEqual(self.turn(A("recruit", target="Gobta")), 0)            # friendly is not loyal
+        for _ in range(2):
+            self.turn(A("help", target="Gobta"))
+        self.assertEqual(self.turn(A("recruit", target="Gobta")), 1)
+        st = self.save.state()
+        self.assertEqual([c["name"] for c in st["party"]], ["Gobta"])
+        self.assertTrue(tracker.find(st["scene"]["npcs"], "Gobta")["companion"])
+        self.assertIn("[PARTY] Gobta joins you, and will travel and fight at Vine's side", self.engine_text())
+        self.assertIn("Gobta (your companion)", self.m.last_user)
+        self.assertEqual(self.turn(A("recruit", target="Gobta")), 0)            # already with you
+        meta = self.save.meta()
+        meta["party"]["max"] = 1
+        self.save.set_meta(meta)
+        self.loyal("a goblin warrior")
+        self.assertEqual(self.turn(A("recruit", target="goblin warrior")), 0)   # the party is full
+
+    def test_companions_travel_and_fight_with_you(self):
+        self.loyal("a goblin warrior")
+        self.turn(A("recruit", target="goblin warrior"))
+        self.m.scenes.append({**CAVE, "npcs": [{"name": "a goblin warrior", "desc": "a stranger", "hostile": False}]})
+        self.turn(A("travel", destination="north"))
+        st = self.save.state()
+        self.assertEqual([n["name"] for n in st["scene"]["npcs"]], ["a goblin warrior"])   # along, and only once
+        self.assertTrue(st["scene"]["npcs"][0]["companion"])
+        self.assertIn("- a goblin warrior: met you", self.m.last_user)             # their memory came too
+        st["scene"]["npcs"].append({"name": "a lone wild beast", "desc": "", "hostile": True, "power": 100})
+        self.save.update_state(st)
+        real = dice.attack
+        dice.attack = lambda rng, a, d, bonus=0: ({"hit": False, "damage": 0, "line": f"{a['name']} misses"}
+                                                  if a["name"] == "Vine" else
+                                                  {"hit": True, "damage": 10 ** 9, "line": f"{a['name']} hits"})
+        try:
+            self.turn(A("attack", target="beast"))
+        finally:
+            dice.attack = real
+        text = self.engine_text()
+        self.assertIn("[ALLY] a goblin warrior hits", text)
+        self.assertIn("a lone wild beast is DEFEATED", text)                     # your companion's blow counts
+
+    def test_hostiles_can_hit_companions_and_companions_can_fall(self):
+        self.loyal("a goblin warrior")
+        self.turn(A("recruit", target="goblin warrior"))
+        st = tracker.ensure_state(self.save.state())
+        R = engine.Result()
+
+        class PickTheCompanion:                     # the dice choose who is hit: here, the companion
+            def choice(self, seq):
+                return seq[0]
+        beast = {"name": "a beast", "level": 1, "tier": 0, "power": 100, "max_hp": 14, "hp": 14, "ac": 12,
+                 "stats": {k: 10 for k in dice.STATS}}
+        real = dice.attack
+        dice.attack = lambda rng, a, d, bonus=0: {"hit": True, "damage": 10 ** 9, "line": f"{a['name']} hits {d['name']}"}
+        try:
+            engine.strike(self.save, st, self.save.meta(), PickTheCompanion(), beast, R, "THREAT")
+        finally:
+            dice.attack = real
+        self.assertIn("[RESULT] a goblin warrior falls.", R.lines)
+        self.assertEqual(st["party"], [])
+        self.assertIn("a goblin warrior", st["dead"])
+        self.assertEqual(st["player"]["hp"], st["player"]["max_hp"])           # the blow did not hit you
+
+    def test_resting_dismissing_and_turning_on_a_companion(self):
+        self.loyal("a goblin warrior")
+        self.turn(A("recruit", target="goblin warrior"))
+        st = self.save.state()
+        st["foes"]["a goblin warrior"] = 1
+        self.save.update_state(st)
+        self.turn(A("rest"))
+        self.assertNotIn("a goblin warrior", self.save.state()["foes"])         # they recovered too
+        self.assertIn("for you and your companions", self.engine_text())
+        self.assertEqual(self.turn(A("dismiss", target="goblin warrior")), 1)
+        st = self.save.state()
+        self.assertEqual(st["party"], [])
+        self.assertFalse(tracker.find(st["scene"]["npcs"], "goblin warrior").get("companion"))   # stays here
+        self.assertEqual(self.turn(A("dismiss", target="goblin warrior")), 0)
+        self.assertEqual(self.turn(A("recruit", target="goblin warrior")), 1)  # still loyal, so they rejoin
+        real = dice.attack
+        dice.attack = lambda rng, a, d, bonus=0: {"hit": False, "damage": 0, "line": "miss"}
+        try:
+            self.turn(A("attack", target="goblin warrior"))
+        finally:
+            dice.attack = real
+        st = self.save.state()
+        self.assertEqual(st["party"], [])
+        self.assertTrue(tracker.find(st["scene"]["npcs"], "goblin warrior")["hostile"])
+        self.assertIn("[PARTY] a goblin warrior leaves you.", self.engine_text())
+
     def test_old_saves_are_upgraded(self):
         old = {"story": "x", "player": {"name": "A", "inventory": ["rope"]}, "location": "Wild", "clock": 0}
         st = tracker.ensure_state(old)
@@ -767,6 +878,7 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(st["quests"], [])
         self.assertEqual(st["player"]["coins"], 0)
         self.assertEqual(st["npcs"], {})
+        self.assertEqual(st["party"], [])
 
     def test_name_matching(self):
         self.assertTrue(tracker.name_match("the knives", "knife") or tracker.name_match("knife", "rusty knife"))

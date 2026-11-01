@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 
 # Run `ollama list` and put the exact model name here (or export SGM_MODEL).
 MODEL = os.environ.get("SGM_MODEL") or os.environ.get("SAGA_MODEL") or "qwen3:8b"

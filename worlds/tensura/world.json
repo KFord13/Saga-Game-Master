@@ -493,5 +493,9 @@
         "Future Prediction"
       ]
     }
+  },
+  "party": {
+    "max": 3,
+    "min_disposition": 3
   }
 }

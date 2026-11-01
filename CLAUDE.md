@@ -17,6 +17,8 @@ result the engine already decided. It never decides what exists or what happened
   refused in resolve() BEFORE the narrator is asked anything. Loot, EP growth (award_xp), the world moving
   on (absence_events + new_scene), and the debug record all live here. Advisor skills (world.json
   `advisor_skills`): their words are written by the engine (advisor_speech), never by the narrator.
+  NPC thoughts: the engine picks the thinker (Result.thinker); npc_thought words it in a small separate
+  call and audits it. Companions (state["party"], world.json `party`) are re-added to every new scene.
 - tracker.py: inventory, quests, journal, places, story digest, name matching.
 - scene.py: generated once on arrival and saved. Hidden items never appear in narrator prompts.
 - audit.py: sentence-level rules (names, objects, sudden events, time skips, absent canon characters

@@ -20,7 +20,7 @@ from . import audit, config, debuglog, dice, llm, scene, tracker, ui, wiki, worl
 
 OPENING = "[The story begins.]"
 TIME_COST = {"attack": 5, "check": 10, "talk": 10, "help": 30, "travel": 240, "rest": 480, "search": 20, "look": 1,
-             "take": 1, "drop": 1, "use": 1, "quest": 15, "buy": 5, "sell": 5, "evolve": 60, "insight": 0, "other": 10}
+             "take": 1, "drop": 1, "use": 1, "quest": 15, "buy": 5, "sell": 5, "evolve": 60, "insight": 0, "recruit": 10, "dismiss": 5, "other": 10}
 SELL_RATE = 0.5      # traders pay half the listed price
 SKILL_KINDS = ("attack", "check", "search", "other", "insight")    # actions where naming a skill means using it
 GENERAL = {"here", "place", "area", "surroundings", "around", "situation", "everything", "room"}
@@ -56,10 +56,11 @@ kind:
  quest = ask for work, a job or a quest
  buy = buy an item from the trader here   sell = sell an item the player holds to the trader here
  evolve = accept an evolution (target: the race to evolve into, if named)
+ recruit = ask someone present to join the player and travel with them   dismiss = send a companion away (target: who)
  insight = ask one of the character's own skills a question (speaking to a skill counts), or ask to analyze or identify someone or something (target: what it is about)
  other = a harmless act that fits nothing else
  unclear = a fragment or bare noun with no clear intent, a question about the game, or anything you cannot turn into one action (a question to one of the character's own skills is insight, not unclear)
-Examples: "sword" -> unclear | "north" -> travel, destination "north" | "i look around" -> look | "grab the knife" -> take, item "knife" | "ask the guard about the road" -> talk, target "guard" | "i punch the wolf" -> attack, target "wolf" | "i buy a potion" -> buy, item "potion" | "analyze the wolf" -> insight, target "wolf" | "i become a god" -> other, difficulty impossible
+Examples: "sword" -> unclear | "north" -> travel, destination "north" | "i look around" -> look | "grab the knife" -> take, item "knife" | "ask the guard about the road" -> talk, target "guard" | "i punch the wolf" -> attack, target "wolf" | "i buy a potion" -> buy, item "potion" | "analyze the wolf" -> insight, target "wolf" | "come with me, Gobta" -> recruit, target "Gobta" | "i become a god" -> other, difficulty impossible
 target: the person or creature involved, copied from the PRESENT list when possible, else "none". item: the object involved, copied from ITEMS, the trader's wares or INVENTORY when possible, else "none".
 skill: the named skill or power the player uses or speaks to, written as the player wrote it (even one the character does not have), else "none".
 difficulty: how hard this is for THIS character. If they lack the powers or skills, use very_hard or impossible.
@@ -83,8 +84,18 @@ RULES:
 - Address the player character as "you". Never call them by name in the narration (other characters may say it aloud).
 - Spoken words go in double quotes. If the PLAYER ATTEMPT has words in quotes, the player character says exactly those words; never invent other lines for the player.
 - People present speak and act the way their CARDS describe them (personality, manner of speech, loyalties).
-- People treat the player the way PEOPLE HERE says they feel. Someone who has never met the player does not know them.
-- If the ENGINE RESULT has a [THOUGHT] line, end with that person's private thought on its own line, written exactly as (Name thinks: ...). One short sentence in their own voice that fits how they feel. A thought never reveals plans, secrets, hidden things, or facts that are not in CARDS or SCENE."""
+- People treat the player the way PEOPLE HERE says they feel. Someone who has never met the player does not know them."""
+
+THOUGHT_PROMPT = """You write the private thought of one character in an anime text adventure.
+Write ONE short sentence, at most 20 words: what {who} privately thinks right now about the player or about what just happened.
+- It fits how they feel: {who} {feeling}.
+- First person ("I", "me"), present tense, in their own voice. Never their own name, never "he" or "she" about themselves. No quotation marks, no name tag, nothing else.
+- The form (not the content): This stranger fights far better than I expected. / I hope they do not notice my hands shaking.
+- Use only the facts below. No plans, secrets, hidden things, and no new people, places, objects or events.
+
+WHO THEY ARE: {card}
+THE PLAYER: {player}
+WHAT JUST HAPPENED: {result}"""
 
 QUEST_SCHEMA = {
     "type": "object",
@@ -110,6 +121,7 @@ class Result:
     def __init__(self):
         self.lines, self.events, self.facts, self.refused = [], [], [], False
         self.pins = []          # story cards the narrator must see this turn (a skill used, a name asked about)
+        self.thinker = None     # (name, how they feel): the person this turn was aimed at, who gets a thought
 
 
 def looks_like_name(text, target):
@@ -322,6 +334,52 @@ def hostile_present(state):
     return [n for n in state["scene"]["npcs"] if n["hostile"]]
 
 
+# ---------------------------------------------------------------- companions
+def party_here(state):
+    """Companions in the scene (they always are, unless they just fell)."""
+    return [n for n in state["scene"]["npcs"] if n.get("companion")]
+
+
+def leave_party(state, name):
+    """Someone stops traveling with you. Their memory of you stays with them, where they are now."""
+    c = next(c for c in state["party"] if c["name"] == name)
+    state["party"].remove(c)
+    for n in state["scene"]["npcs"]:
+        if n["name"] == name:
+            n.pop("companion", None)
+    here = tracker.npc_key(name, state["location"])
+    if c["key"] != here and c["key"] in state["npcs"]:
+        state["npcs"][here] = state["npcs"].pop(c["key"])
+
+
+def strike(save, state, meta, rng, foe, R, tag):
+    """A hostile attacks you or one of your companions; the dice pick who. A companion at 0 HP falls."""
+    p, allies = state["player"], party_here(state)
+    ally = rng.choice(allies + [None]) if allies else None
+    if ally is None:
+        c = dice.attack(rng, foe, p)
+        R.lines.append(f"[{tag}] " + c["line"])
+        if c["hit"]:
+            p["hp"] -= c["damage"]
+        return c
+    af = get_foe(save, state, ally, meta)
+    c = dice.attack(rng, foe, af)
+    R.lines.append(f"[{tag}] " + c["line"])
+    if c["hit"]:
+        af["hp"] -= c["damage"]
+        state["foes"][af["name"]] = max(0, af["hp"])
+        if af["hp"] <= 0:
+            leave_party(state, ally["name"])
+            state["scene"]["npcs"].remove(ally)
+            state["dead"].append(ally["name"])
+            R.lines.append(f"[RESULT] {ally['name']} falls.")
+            R.facts.append(f"{ally['name']}, {p['name']}'s companion, fell at {state['location']}.")
+            R.events.append((state["clock"], state["location"], f"{ally['name']} fell defending {p['name']}."))
+        else:
+            R.lines.append(f"[RESULT] {ally['name']} HP {af['hp']}/{af['max_hp']}.")
+    return c
+
+
 def new_scene(save, state, meta, rng, location, events=()):
     seeds = [s for s in state["seeds"] if s["location"].lower() == location.lower()]
     state["seeds"] = [s for s in state["seeds"] if s not in seeds]
@@ -337,6 +395,10 @@ def new_scene(save, state, meta, rng, location, events=()):
         for e in events:                             # some people left because of what happened
             chance = e.get("npc_leave_chance", 0)
             sc["npcs"] = [n for n in sc["npcs"] if n["hostile"] or rng.random() >= chance]
+    party = {c["name"] for c in state.get("party", [])}
+    sc["npcs"] = [n for n in sc["npcs"] if n["name"] not in party] + [   # your companions come with you
+        {"name": c["name"], "desc": c["desc"], "hostile": False, "power": c["power"], "companion": True}
+        for c in state.get("party", [])]
     for n in sc["npcs"]:
         n["fresh"] = True          # no free attack on the turn you arrive
     state["scene"] = sc
@@ -401,7 +463,7 @@ def analyze(save, state, meta, adv, target_q, R):
         card = None                     # "beast" is a keyword on the Lycanthrope card; that is not what was asked
     if npc:
         foe = get_foe(save, state, npc, meta)
-        mem = state["npcs"].get(tracker.npc_key(npc["name"], state["location"]))
+        mem = state["npcs"].get(tracker.memory_key(state, npc["name"], state["location"]))
         c = save.index().find(npc["name"])
         say(threat_text(meta, p, foe) + (". It is hostile." if npc["hostile"] else ".")
             + (f" It {tracker.FEELINGS[mem['disposition']]}." if mem else " It has never met you.")
@@ -424,7 +486,8 @@ def analyze(save, state, meta, adv, target_q, R):
             say(f"concealed here: {names}.")
             R.facts.append(f"{adv} revealed {names} at {state['location']}.")
         for n in sc["npcs"]:
-            say(threat_text(meta, p, get_foe(save, state, n, meta)) + (". It is hostile." if n["hostile"] else "."))
+            say(threat_text(meta, p, get_foe(save, state, n, meta))
+                + (". It is hostile." if n["hostile"] else ". Your companion." if n.get("companion") else "."))
             seen.append("threat:" + n["name"])
         for quest in tracker.active(state):
             nxt = next(o for o in quest["objectives"] if not o["done"])
@@ -670,8 +733,21 @@ def resolve(save, state, action, rng, meta):
         R.lines.append("[ATTACK] " + r["line"])
         if r["hit"]:
             foe["hp"] -= r["damage"]
+        if npc.get("companion"):
+            tracker.remember(state, npc["name"], state["location"], -3, "you attacked them")
+            leave_party(state, npc["name"])
+            R.lines.append(f"[PARTY] {npc['name']} leaves you.")
+            R.facts.append(f"{npc['name']} left {name}'s side after being attacked.")
+        else:
+            tracker.remember(state, npc["name"], state["location"], -3, "you attacked them")
         npc["hostile"] = True
-        tracker.remember(state, npc["name"], state["location"], -3, "you attacked them")
+        for ally in party_here(state):            # your companions fight the one you fight
+            if foe["hp"] <= 0:
+                break
+            a = dice.attack(rng, get_foe(save, state, ally, meta), foe)
+            R.lines.append("[ALLY] " + a["line"])
+            if a["hit"]:
+                foe["hp"] -= a["damage"]
         if foe["hp"] <= 0:
             foe["hp"] = 0
             sc["npcs"].remove(npc)
@@ -688,11 +764,10 @@ def resolve(save, state, action, rng, meta):
             finish_quests(state, pl, done, R, meta)
         else:
             R.lines.append(f"[RESULT] {foe['name']} HP {foe['hp']}/{foe['max_hp']}.")
-            c = dice.attack(rng, foe, p)
-            R.lines.append("[COUNTER] " + c["line"])
-            if c["hit"]:
-                p["hp"] -= c["damage"]
-            R.lines.append(f"[RESULT] {name} HP {max(p['hp'], 0)}/{p['max_hp']}.")
+            hp = p["hp"]
+            strike(save, state, meta, rng, foe, R, "COUNTER")
+            if p["hp"] != hp or not party_here(state):
+                R.lines.append(f"[RESULT] {name} HP {max(p['hp'], 0)}/{p['max_hp']}.")
         state["foes"][foe["name"]] = foe["hp"]
     elif kind == "travel":
         dest = action["destination"] if action["destination"] else target_q
@@ -720,7 +795,10 @@ def resolve(save, state, action, rng, meta):
         if hostile_present(state):
             return refuse("You cannot rest while something hostile is here.")
         p["hp"] = p["max_hp"]
-        R.lines.append(f"[REST] {minutes // 60} hours pass. HP fully restored.")
+        for c in state["party"]:
+            state["foes"].pop(c["name"], None)          # companions recover too
+        R.lines.append(f"[REST] {minutes // 60} hours pass. HP fully restored"
+                       + (" for you and your companions." if state["party"] else "."))
         R.facts.append(f"{name} rested at {state['location']}.")
     elif kind in ("buy", "sell"):
         shop = scene.shop_here(sc)
@@ -751,6 +829,40 @@ def resolve(save, state, action, rng, meta):
             R.lines.append(f"[SELL] {name} sells the {it['name']} to {shop['name']} for {price} coins. "
                            f"Coins now: {p['coins']}.")
             R.facts.append(f"{name} sold the {it['name']} for {price} coins at {state['location']}.")
+    elif kind == "recruit":
+        cfg = meta.get("party")
+        if not cfg:
+            return refuse("No one can travel with you in this world.")
+        npc = tracker.find(sc["npcs"], target_q)
+        if not npc:
+            return refuse(f"There is no '{target_q}' here.")
+        if npc.get("companion"):
+            return refuse(f"{npc['name']} is already traveling with you.")
+        if npc["hostile"]:
+            return refuse(f"{npc['name']} is hostile and will not follow you.")
+        mem = state["npcs"].get(tracker.memory_key(state, npc["name"], state["location"]))
+        if not mem or mem["disposition"] < cfg.get("min_disposition", 3):
+            feel = tracker.FEELINGS[mem["disposition"]] if mem else "does not know you"
+            return refuse(f"{npc['name']} {feel} and will not join you yet. Help them, or finish their jobs.")
+        if len(state["party"]) >= cfg.get("max", 3):
+            return refuse(f"Your party is full ({cfg.get('max', 3)}). Dismiss someone first.")
+        npc["companion"] = True
+        state["party"].append({"name": npc["name"], "desc": npc.get("desc", ""), "power": npc.get("power"),
+                               "joined": state["clock"], "key": tracker.npc_key(npc["name"], state["location"])})
+        tracker.remember(state, npc["name"], state["location"], 0, "joined you")
+        R.lines.append(f"[PARTY] {npc['name']} joins you, and will travel and fight at {name}'s side from now on.")
+        R.facts.append(f"{npc['name']} joined {name} at {state['location']}.")
+        thinker = npc["name"]
+    elif kind == "dismiss":
+        c = tracker.find(state["party"], target_q)
+        if not c:
+            return refuse(f"'{target_q}' is not traveling with you."
+                          + (f" Companions: {', '.join(c['name'] for c in state['party'])}." if state["party"] else ""))
+        tracker.remember(state, c["name"], state["location"], 0, "you sent them away")
+        leave_party(state, c["name"])
+        R.lines.append(f"[PARTY] {c['name']} parts ways with you and stays here.")
+        R.facts.append(f"{c['name']} parted ways with {name} at {state['location']}.")
+        thinker = c["name"]
     elif kind == "insight":
         if not adv:
             return refuse("You have no skill that analyzes things for you. Try looking around or searching.")
@@ -802,11 +914,7 @@ def resolve(save, state, action, rng, meta):
         for npc in hostile_present(state):
             if npc.get("fresh"):
                 continue
-            foe = get_foe(save, state, npc, meta)
-            c = dice.attack(rng, foe, p)
-            R.lines.append("[THREAT] " + c["line"])
-            if c["hit"]:
-                p["hp"] -= c["damage"]
+            strike(save, state, meta, rng, get_foe(save, state, npc, meta), R, "THREAT")
     for n in state["scene"]["npcs"]:
         n.pop("fresh", None)
     if p["hp"] <= 0:
@@ -819,8 +927,9 @@ def resolve(save, state, action, rng, meta):
         advisor_notices(save, state, meta, R)
     here = {n["name"] for n in sc["npcs"]} | ({f"the trader at {scene.shop_here(sc)['name']}"} if scene.shop_here(sc) else set())
     if thinker in here and not state["game_over"]:
-        mem = state["npcs"].get(tracker.npc_key(thinker, state["location"]))
-        R.lines.append(f"[THOUGHT] {thinker} {tracker.FEELINGS[mem['disposition']] if mem else 'does not know you'}.")
+        mem = state["npcs"].get(tracker.memory_key(state, thinker, state["location"]))
+        R.thinker = (thinker, tracker.FEELINGS[mem["disposition"]] if mem else "does not know you")
+        R.lines.append(f"[THOUGHT] {thinker} {R.thinker[1]}.")
     for f in R.facts:
         tracker.add_fact(state, f)
     return R
@@ -883,6 +992,29 @@ def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
     return system, user, audit_facts, known, vocab, absent
 
 
+def npc_thought(save, state, meta, text, story, pins, thinker):
+    """One short private thought for the person this turn was aimed at. Written by the model in its own
+    small call (the narrator would not keep the format), then formatted and audited by the engine.
+    Returns "(Name thinks: ...)", or "" if the thought broke the rules."""
+    who, feeling = thinker
+    card = save.index().find(re.sub(r"^the trader at ", "", who))
+    gist = card_gist(card, 300) if card and card["kind"] in ("character", "race") else "an ordinary person of this world"
+    p = state["player"]
+    player = f"{p['name']}, a {p['race']}, {ui.power_text(meta, p)}" + (f", skills: {', '.join(p['techniques'])}" if p["techniques"] else "")
+    msgs = [{"role": "system", "content": THOUGHT_PROMPT.format(who=who, feeling=feeling, card=gist, player=player,
+                                                                result=" ".join(story))},
+            {"role": "user", "content": "The thought:"}]
+    raw = llm.generate(msgs, max_tokens=60).strip().strip('"“”*').strip()
+    thought = (audit.sentences(raw) or [""])[0][:200].strip()
+    if len(thought.split()) < 4 or thought.lower().startswith((who.lower(), "he ", "she ")):
+        return ""                                      # too thin, or about themselves in the third person
+    if config.AUDIT != "off":
+        _, _, _, known, vocab, absent = build_prompt(save, state, meta, text, story, pins)
+        if audit.check(thought, "", known | audit.known_words(gist), vocab | audit.known_words(gist), absent):
+            return ""
+    return f"({who[0].upper() + who[1:]} thinks: {thought})"
+
+
 def plain_narration(state, lines):
     out = [re.sub(r"^\[[A-Z ]+\]\s*", "", l) for l in lines
            if "d20(" not in l and not l.startswith(("[INSIGHT]", "[THOUGHT]"))]
@@ -926,7 +1058,7 @@ def run_turn(save, text, R, state, rec=None):
     trace, removed, rejected = [], 0, False
     t0 = time.time()
     speech = advisor_speech(R.lines, meta)
-    story = [l for l in R.lines if not l.startswith("[INSIGHT]")]    # the narrator never writes the advisor's words
+    story = [l for l in R.lines if not l.startswith(("[INSIGHT]", "[THOUGHT]"))]   # those are written separately
     try:
         if speech and not story:              # only the advisor spoke: nothing happened out there to narrate
             narration = ""
@@ -953,9 +1085,14 @@ def run_turn(save, text, R, state, rec=None):
     except httpx.HTTPError as e:
         print(f"\n[model error: {e}. Turn not saved]")
         return False
-    if speech:
-        ui.out(("\n" if narration else "") + speech + "\n")
-        narration = (narration + "\n\n" + speech).strip()
+    try:
+        thought = npc_thought(save, state, meta, text, story, R.pins, R.thinker) if R.thinker else ""
+    except (httpx.HTTPError, KeyboardInterrupt):
+        thought = ""                                   # a thought is flavor: never lose the turn over it
+    for extra in (thought, speech):
+        if extra:
+            ui.out(("\n" if narration else "") + extra + "\n")
+            narration = (narration + "\n\n" + extra).strip()
     ui.engine_block(R.lines)
     save.add_turn(text, "\n".join(R.lines), narration, state, R.events)
     if rec is not None:

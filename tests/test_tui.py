@@ -34,7 +34,7 @@ def fake_model(actions):
         return {"violations": []}
     llm.check = lambda: None
     llm.json_chat = json_chat
-    llm.generate = lambda msgs: LONG
+    llm.generate = lambda msgs, **k: LONG
 
 
 async def feed(pilot, app, answers):
@@ -102,6 +102,10 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("sell the fang", first("sell"))
         app.ctx.update(evolve=["Hobgoblin"])
         self.assertEqual(first("evo"), ["evolve into Hobgoblin"])
+        self.assertEqual(first("recr"), ["recruit a weary traveler"])
+        app.ctx.update(party=["a weary traveler"])
+        self.assertEqual(first("recr"), [])                                    # already with you
+        self.assertEqual(first("dism"), ["dismiss a weary traveler"])
         self.assertEqual(first(""), [])
 
     def test_dialogue_is_set_apart_from_narration(self):

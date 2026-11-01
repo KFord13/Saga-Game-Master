@@ -44,6 +44,7 @@ def ensure_state(state):
     state.setdefault("seeds", [])
     state.setdefault("places", {})
     state.setdefault("npcs", {})
+    state.setdefault("party", [])
     state["player"].setdefault("inventory", [])
     state["player"].setdefault("coins", 0)
     state["player"]["inventory"] = [i if isinstance(i, dict) else {"name": str(i), "qty": 1, "desc": ""}
@@ -156,11 +157,18 @@ def npc_key(name, location):
     return name if is_named(name) else f"{name} @ {location}"
 
 
+def memory_key(state, name, location):
+    """Where someone's memory of you is kept. A companion keeps the one from where you met them,
+    wherever they are now."""
+    c = next((c for c in state.get("party", []) if c["name"] == name), None)
+    return c["key"] if c else npc_key(name, location)
+
+
 def remember(state, name, location, change=0, note="", cap=3):
     """Fixed rules, no model: disposition moves by `change` within -3..3, and a positive change never
     lifts it above `cap` (talking alone makes acquaintances, not friends). Notes are engine-written."""
     from .ui import fmt_clock
-    m = state["npcs"].setdefault(npc_key(name, location), {"met": state["clock"], "disposition": 0, "notes": [],
+    m = state["npcs"].setdefault(memory_key(state, name, location), {"met": state["clock"], "disposition": 0, "notes": [],
                                                            "new": True})    # cleared when the next turn starts
     d = m["disposition"]
     m["disposition"] = max(d, min(cap, d + change)) if change > 0 else max(-3, d + change)
@@ -181,7 +189,7 @@ def present_memory(state, scene):
     """What the people here remember about the player. Goes to the narrator every turn."""
     out = []
     for n in scene["npcs"]:
-        m = state["npcs"].get(npc_key(n["name"], scene["location"]))
+        m = state["npcs"].get(memory_key(state, n["name"], scene["location"]))
         out.append(memory_text(n["name"], m) if m else f"- {n['name']}: has never met you.")
     return "\n".join(out) or "(no one is here)"
 

@@ -161,7 +161,8 @@ def scene_text(scene):
     lines.append("Fixed features: " + (", ".join(scene["features"]) or "none"))
     lines.append("Loose items: " + (", ".join(i["name"] + (f" ({i['desc']})" if i["desc"] else "") for i in vis) or "none"))
     lines.append("People and creatures present: " + (", ".join(
-        n["name"] + (" (hostile)" if n["hostile"] else "") for n in scene["npcs"]) or "none"))
+        n["name"] + (" (hostile)" if n["hostile"] else "") + (" (your companion)" if n.get("companion") else "")
+        for n in scene["npcs"]) or "none"))
     lines.append("Exits: " + (", ".join(f"{e['label']} (leads to {e['leads_to']})" for e in scene["exits"]) or "none"))
     if scene.get("changes"):
         lines.append("Changes since you were last here: " + "; ".join(scene["changes"]))

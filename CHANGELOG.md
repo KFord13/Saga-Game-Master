@@ -1,6 +1,15 @@
 # Changelog
 
 ## 0.8.0
+Game (Phase 8: companions)
+- People who are loyal to you (disposition +3, world.json `party`) join when you `recruit` them
+  ("come with me, Gobta"). Anyone less trusting says no and the engine tells you how they feel.
+  Up to 3 companions; `dismiss` sends one away (they stay where you are).
+- Companions travel with you, fight whatever you attack ([ALLY] rolls), and the dice can pick them
+  instead of you when a hostile strikes. A companion at 0 HP falls. Attack a companion and they leave
+  and turn on you. Resting heals them. Their memory of you goes wherever they go.
+- The status bar shows your allies; autocomplete offers recruit and dismiss; /stats lists the party.
+
 App
 - The story types with rhythm: a beat after each sentence and comma. The advisor's words type fast
   and mechanical, its thinking and people's thoughts slowly.
@@ -11,9 +20,11 @@ App
 Thought processes
 - How the game read what you typed is shown first (✧ attack → a lone wild beast · STR · medium),
   so you can see why something was refused.
-- The person you talked to, helped or attacked gets a private thought, in violet:
-  (Gobta thinks: ...). The engine picks who thinks and how they feel about you; the narrator only
-  words it, and the thought is checked like the rest of the narration.
+- The person you talked to, helped, attacked or recruited gets a private thought, in violet:
+  (Gobta thinks: ...). The engine picks who thinks and tells the model how they feel about you, who
+  they are (their card) and who you are; one short separate model call words it (the narrator would
+  not keep the format). Thoughts that invent names, speak of themselves in the third person or say
+  nothing are dropped. Costs a few seconds on those turns only.
 - Advisor skills show their thinking before an answer (⟐ Raphael: Thought Acceleration ▸ Analytical
   Appraisal ▸ Parallel Calculation), from world.json `advisor_skills` "process".
 - The narrator can no longer write 《 》 advisor words itself, or copy them from earlier turns.

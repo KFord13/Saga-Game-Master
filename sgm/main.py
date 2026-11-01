@@ -119,6 +119,8 @@ def show_stats(state, meta):
     o = {k: v for k, v in p.get("origin", {}).items() if v}
     print("Background: " + ", ".join(f"{k} {v}" for k, v in o.items()))
     print("Skills: " + (", ".join(p["techniques"]) or "none yet"))
+    party = state.get("party") or []
+    print("Party: " + (", ".join(c["name"] for c in party) or "traveling alone"))
 
 
 def play(save):

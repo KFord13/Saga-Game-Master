@@ -177,18 +177,18 @@ def _cut_to_sentence(text):
     return text[:cut + 1] if cut >= 40 else text
 
 
-def generate(messages):
+def generate(messages, max_tokens=NARRATION_MAX_TOKENS):
     """Narrator, whole answer at once (used when the narration has to be checked before it is shown)."""
     ui.status("Narrating")
     t0, parts, n, stopped_early = time.time(), [], 0, False
-    last = _progress("Narrating", 0, NARRATION_MAX_TOKENS, 0)
-    with contextlib.closing(_chunks(_payload(messages, True, narrator=True, num_predict=NARRATION_MAX_TOKENS))) as chunks:
+    last = _progress("Narrating", 0, max_tokens, 0)
+    with contextlib.closing(_chunks(_payload(messages, True, narrator=True, num_predict=max_tokens))) as chunks:
         for chunk in chunks:
             piece = chunk.get("message", {}).get("content", "")
             if piece:
                 parts.append(piece)
                 n += 1
-                last = _progress("Narrating", n, NARRATION_MAX_TOKENS, last)
+                last = _progress("Narrating", n, max_tokens, last)
             if chunk.get("done"):
                 stopped_early = chunk.get("done_reason") == "length"
                 break
