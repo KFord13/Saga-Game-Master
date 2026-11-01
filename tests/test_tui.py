@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp())
 shutil.copytree(ROOT / "worlds", TMP / "worlds")
 os.environ.setdefault("SGM_WORLDS_DIR", str(TMP / "worlds"))
-os.environ.setdefault("SGM_SAVE_DIR", str(TMP / "saves"))
+os.environ["SGM_SAVE_DIR"] = str(TMP / "saves")      # never the real saves: this file deletes slots
 os.environ["SGM_DEBUG"] = "0"
 sys.path.insert(0, str(ROOT))
 
