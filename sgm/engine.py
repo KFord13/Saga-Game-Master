@@ -24,6 +24,7 @@ TIME_COST = {"attack": 5, "check": 10, "talk": 10, "help": 30, "travel": 240, "r
 SELL_RATE = 0.5      # traders pay half the listed price
 SKILL_KINDS = ("attack", "check", "search", "other", "insight")    # actions where naming a skill means using it
 GENERAL = {"here", "place", "area", "surroundings", "around", "situation", "everything", "room"}
+ADVISOR_TEXT = re.compile(r"《[^》]*》|^⟐.*$", re.M)     # the advisor's words: written by the engine, never imitated
 KINDS = list(TIME_COST) + ["unclear"]
 
 ACTION_SCHEMA = {
@@ -82,7 +83,8 @@ RULES:
 - Address the player character as "you". Never call them by name in the narration (other characters may say it aloud).
 - Spoken words go in double quotes. If the PLAYER ATTEMPT has words in quotes, the player character says exactly those words; never invent other lines for the player.
 - People present speak and act the way their CARDS describe them (personality, manner of speech, loyalties).
-- People treat the player the way PEOPLE HERE says they feel. Someone who has never met the player does not know them."""
+- People treat the player the way PEOPLE HERE says they feel. Someone who has never met the player does not know them.
+- If the ENGINE RESULT has a [THOUGHT] line, end with that person's private thought on its own line, written exactly as (Name thinks: ...). One short sentence in their own voice that fits how they feel. A thought never reveals plans, secrets, hidden things, or facts that are not in CARDS or SCENE."""
 
 QUEST_SCHEMA = {
     "type": "object",
@@ -204,6 +206,20 @@ def parse_action(state, text):
         a["stat"] = "str"
     a["raw"] = text
     return a
+
+
+def intent_text(action):
+    """How the game read what you typed (the director model's answer, before the engine decides)."""
+    k = action["kind"]
+    if k == "unclear":
+        return "I could not read that as one action."
+    obj = next((action[f] for f in ("target", "item", "destination") if (action.get(f) or "none").lower() != "none"), "")
+    out = k + (f" → {obj}" if obj else "")
+    if (action.get("skill") or "none").lower() != "none" and k != "insight":
+        out += f" · using {action['skill']}"
+    if k in ("check", "attack") or action.get("difficulty") in ("very_hard", "impossible"):
+        out += f" · {action['stat'].upper()} · {action['difficulty'].replace('_', ' ')}"
+    return out
 
 
 def hint(state):
@@ -454,7 +470,10 @@ def advisor_speech(lines, meta):
         else:
             lead = voice.get("warn" if how == "warns" else "answer") if isinstance(voice, dict) else None
             blocks.append(((name, how), [lead, sentence] if lead else [sentence]))
-    return "\n\n".join("《" + " ".join(parts) + "》" for _, parts in blocks)
+    speech = "\n\n".join("《" + " ".join(parts) + "》" for _, parts in blocks)
+    answering = next((name for (name, how), _ in blocks if how == "reports"), None)
+    steps = ((meta.get("advisor_skills") or {}).get(answering) or {}).get("process") if answering else None
+    return (f"⟐ {answering}: " + " ▸ ".join(steps) + "\n\n" + speech) if steps and isinstance(steps, list) else speech
 
 
 def advisor_notices(save, state, meta, R):
@@ -535,6 +554,7 @@ def resolve(save, state, action, rng, meta):
     support is allowed to happen: unsupported actions are refused, no time passes, no narration is written."""
     R = Result()
     p, sc = state["player"], state["scene"]
+    thinker = None                          # the person this action was aimed at: they get a private thought
     for m in state["npcs"].values():
         m.pop("new", None)                  # whoever you met last turn is not meeting you for the first time now
     kind = action["kind"]
@@ -622,6 +642,7 @@ def resolve(save, state, action, rng, meta):
         else:
             return refuse(f"There is no '{target_q}' here to talk to.")
         R.lines.append(f"[TALK] {name} speaks with {who}.")
+        thinker = who
         if shop and who in (shop["name"], f"the trader at {shop['name']}"):    # binding, so they cannot deny their own stock
             R.lines.append(f"[TRADE] {who} sells exactly: "
                            + ", ".join(f"{w['name']} ({w['price']} coins)" for w in shop["wares"]) + ". Nothing else.")
@@ -636,6 +657,7 @@ def resolve(save, state, action, rng, meta):
         if npc["hostile"]:
             return refuse(f"{npc['name']} is hostile and will not accept your help.")
         R.lines.append(f"[HELP] {name} helps {npc['name']}.")
+        thinker = npc["name"]
         R.facts.append(f"{name} helped {npc['name']}.")
         tracker.remember(state, npc["name"], state["location"], 1, "you helped them")
     elif kind == "attack":
@@ -643,6 +665,7 @@ def resolve(save, state, action, rng, meta):
         if not npc:
             return refuse(f"There is no '{target_q}' here to attack.")
         foe = get_foe(save, state, npc, meta)
+        thinker = npc["name"]
         r = dice.attack(rng, p, foe, bonus)
         R.lines.append("[ATTACK] " + r["line"])
         if r["hit"]:
@@ -794,6 +817,10 @@ def resolve(save, state, action, rng, meta):
     else:
         offer_evolution(state, meta, R)
         advisor_notices(save, state, meta, R)
+    here = {n["name"] for n in sc["npcs"]} | ({f"the trader at {scene.shop_here(sc)['name']}"} if scene.shop_here(sc) else set())
+    if thinker in here and not state["game_over"]:
+        mem = state["npcs"].get(tracker.npc_key(thinker, state["location"]))
+        R.lines.append(f"[THOUGHT] {thinker} {tracker.FEELINGS[mem['disposition']] if mem else 'does not know you'}.")
     for f in R.facts:
         tracker.add_fact(state, f)
     return R
@@ -838,7 +865,7 @@ def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
     ]
     facts = "\n\n".join(sections)
     style = ("STYLE REFERENCE ONLY (do not continue events from it; the facts above are what happened):\n"
-             + "\n".join(t["narration"] for t in recent)) if recent else ""
+             + "\n".join(ADVISOR_TEXT.sub("", t["narration"]).strip() for t in recent)) if recent else ""
     user = (facts + "\n\n" + style + f"\n\nPLAYER ATTEMPT: {user_input}\n\nENGINE RESULT (binding):\n"
             + ("\n".join(lines) or "(no mechanical event)") + "\n\nNarrate only this result, in the allowed style."
             + (" This is the opening: describe the starting surroundings using only the SCENE facts." if user_input == OPENING else ""))
@@ -857,7 +884,8 @@ def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
 
 
 def plain_narration(state, lines):
-    out = [re.sub(r"^\[[A-Z ]+\]\s*", "", l) for l in lines if "d20(" not in l and not l.startswith("[INSIGHT]")]
+    out = [re.sub(r"^\[[A-Z ]+\]\s*", "", l) for l in lines
+           if "d20(" not in l and not l.startswith(("[INSIGHT]", "[THOUGHT]"))]
     if any(l.startswith("[LOOK]") or l.startswith("[SCENE]") for l in lines):
         out.append(state["scene"]["summary"])
     return " ".join(out)
@@ -952,6 +980,7 @@ def take_turn(save, text):
         action["kind"] = "insight"
         if action["target"].lower() == "none":              # "Raphael, what is that beast?": the question is the target
             action["target"] = re.sub(re.escape(advisor(state, meta)[0]), " ", text, flags=re.I).strip(" ,.!?\"'")
+    ui.thought(intent_text(action))
     rec = {"player_text": text, "action": action, "parse_seconds": round(time.time() - t0, 2)}
     if action["kind"] == "unclear":
         lines = hint(state)

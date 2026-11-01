@@ -31,9 +31,24 @@ TAG_COLORS = {
     "BUY": YELLOW, "SELL": YELLOW, "TRADE": YELLOW,
     "TRAVEL": BLUE, "REST": BLUE, "TALK": BLUE, "HELP": BLUE, "LOOK": BLUE, "SCENE": BLUE, "ACTION": BLUE,
     "QUEST": CYAN, "QUEST COMPLETE": CYAN, "WORLD VOICE": VIOLET, "WORLD": VIOLET, "ENGINE": YELLOW,
-    "INSIGHT": CYAN, "SKILL": VIOLET,
+    "INSIGHT": CYAN, "SKILL": VIOLET, "THOUGHT": "#b392d6", "PARTY": GREEN, "ALLY": GREEN,
 }
 DIALOGUE, ADVISOR = "#e6c99a", f"italic {CYAN}"     # people speaking, and an advisor skill's 《 》 words
+THOUGHT = "#b392d6"                                  # an NPC's private thought
+THOUGHT_LINE = re.compile(r"^\((.+?) thinks?: (.+?)\)?\s*$")
+PAUSES = {".": 6, "!": 6, "?": 6, "…": 6, "》": 6, ";": 3, ":": 3, ",": 2, "▸": 5}   # typewriter beats, in ticks
+HP_ANIM_SECONDS = 1.2
+EVENTS = [   # big moments get a banner: (pattern, make(match) -> (title, subtitle, color), shown before the story)
+    (re.compile(r"^\[TRAVEL\] .+ goes to (.+) \(\d+h"), lambda m: (m.group(1).upper(), "", BLUE), True),
+    (re.compile(r"^\[LEVEL UP\] .+ is now level (\d+)"), lambda m: ("LEVEL UP", f"level {m.group(1)}", GREEN), False),
+    (re.compile(r"^\[WORLD VOICE\] Evolution complete\. Race: .+ -> (.+)\.$"), lambda m: ("EVOLUTION", m.group(1), VIOLET), False),
+    (re.compile(r"^\[WORLD VOICE\] Rank increased to (.+)\.$"), lambda m: ("RANK UP", m.group(1), VIOLET), False),
+    (re.compile(r"^\[QUEST\] New quest: '(.+?)'"), lambda m: ("NEW QUEST", m.group(1), CYAN), False),
+    (re.compile(r"^\[QUEST COMPLETE\] '(.+?)'"), lambda m: ("QUEST COMPLETE", m.group(1), CYAN), False),
+    (re.compile(r"^\[RESULT\] (.+) is DEFEATED\.$"), lambda m: ("VICTORY", f"{m.group(1)} is defeated", YELLOW), False),
+    (re.compile(r"^\[RESULT\] .+ has FALLEN\.$"), lambda m: ("YOU HAVE FALLEN", "/undo rewinds the last turn", RED), False),
+    (re.compile(r"^\[PARTY\] (.+) joins you"), lambda m: ("NEW COMPANION", m.group(1), GREEN), False),
+]
 FLAVOR = {
     "Loading the model": "Waking the model", "Reading your action": "Interpreting your intent",
     "Building the scene": "Weaving the scene", "Narrating": "Narrating", "Checking the narration": "Checking continuity",
@@ -51,10 +66,55 @@ ARG_COMMANDS = {"/card", "/research", "/abandon", "/cards"}
 
 def story_text(line):
     """Story text with dialogue set apart from narration: people's words in one color, the advisor
-    skill's 《 》 words in another. Styled in full, then sliced while it types, so colors never jump."""
+    skill's 《 》 words in another, an NPC's thought and the advisor's thinking line in their own.
+    Styled in full, then sliced while it types, so colors never jump."""
+    m = THOUGHT_LINE.match(line)
+    if m:
+        return Text.assemble((m.group(1), f"bold {THOUGHT}"), (" thinks  ", DIM), (m.group(2), f"italic {THOUGHT}"))
+    if line.startswith("⟐"):
+        return Text(line, style=blend(CYAN, DIM, 0.35))
     t = Text(line)
     for m in SPEECH.finditer(line):
         t.stylize(ADVISOR if m.group(0).startswith("《") else DIALOGUE, m.start(), m.end())
+    return t
+
+
+def speed_for(line):
+    """How fast a line types: the advisor is mechanical, its thinking and people's thoughts are slow."""
+    return 0.35 if line.startswith("⟐") else 0.5 if THOUGHT_LINE.match(line) else 1.8 if line.startswith("《") else 1.0
+
+
+def type_step(text, shown, step):
+    """Advance the typewriter by up to `step` characters, stopping after punctuation for a beat.
+    Returns (new_shown, ticks_to_hold)."""
+    end = min(len(text), shown + step)
+    for i in range(shown, end):
+        hold = PAUSES.get(text[i])
+        if hold and (i + 1 == len(text) or text[i + 1] in " \"”'》"):
+            return i + 1, hold
+    return end, 0
+
+
+def event_banners(lines):
+    """The banners a turn earns, as (title, subtitle, color, before_story)."""
+    out = []
+    for line in lines:
+        for rx, make, before in EVENTS:
+            m = rx.match(line)
+            if m:
+                out.append((*make(m), before))
+    return out[:3]
+
+
+def banner_text(title, subtitle, color, glow_at=None):
+    """A centered banner; glow_at sweeps a bright highlight across the title (the shimmer)."""
+    head = f"✦   {title}   ✦"
+    t = Text(justify="center")
+    for i, ch in enumerate(head):
+        glow = max(0.0, 1 - abs(i - glow_at) / 4) if glow_at is not None else 0.0
+        t.append(ch, style=f"bold {blend(color, '#ffffff', glow * 0.85)}")
+    if subtitle:
+        t.append("\n" + subtitle, style=DIM)
     return t
 
 
@@ -94,6 +154,9 @@ class Backend:
 
     def perf(self, label, seconds, tokens):
         self.app.post(self.app.show_perf, label, seconds, tokens)
+
+    def thought(self, text):
+        self.app.post(self.app.show_thought, text)
 
 
 class TuiWriter:
@@ -174,6 +237,7 @@ class SGMApp(App):
     .engine .marker {{ width: 4; }}
     .rule {{ height: 1; width: 100%; margin-top: 1; overflow: hidden; }}
     .banner {{ height: auto; width: 100%; }}
+    .event {{ height: auto; width: 100%; margin-top: 1; text-align: center; }}
     .boot {{ height: auto; width: 100%; margin-bottom: 1; }}
     #suggest {{ display: none; height: auto; max-height: 10; padding: 0 2; background: #1a1a1a; }}
     #activity {{ height: 1; padding: 0 2; }}
@@ -219,6 +283,8 @@ class SGMApp(App):
         self._live_body = None
         self._msg_started = False
         self._new_para = True
+        self._status = None                # (state, meta) of the last status bar, redrawn while the HP bar moves
+        self._hp_shown, self._hp_anim = None, None
 
     # ------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
@@ -292,14 +358,14 @@ class SGMApp(App):
     def _log(self):
         return self.query_one("#log", VerticalScroll)
 
-    def _enqueue(self, widget, type_body=None, type_text=None, after=None):
+    def _enqueue(self, widget, type_body=None, type_text=None, after=None, styled=None, speed=None):
         """Show widgets strictly in order. A widget with type_text types itself out before the next one appears."""
-        self._queue.append((widget, type_body, type_text, after))
+        self._queue.append((widget, type_body, type_text, after, styled, speed))
         self._pump()
 
     def _pump(self):
         while self._queue and self._typing is None:
-            widget, body, text, after = self._queue.popleft()
+            widget, body, text, after, styled, speed = self._queue.popleft()
             self._drop_live()
             self._log().mount(widget)
             try:
@@ -309,10 +375,12 @@ class SGMApp(App):
                 pass
             if after:
                 after()
+            styled = styled if styled is not None else story_text(text) if text is not None else None
             if text is not None and self.typewriter and not self._skip:
-                self._typing = {"body": body, "text": text, "styled": story_text(text), "shown": 0}
+                self._typing = {"body": body, "text": text, "styled": styled, "shown": 0, "hold": 0,
+                                "speed": speed or speed_for(text)}
             elif text is not None:
-                body.update(story_text(text))
+                body.update(styled)
         if not self._queue and self._typing is None:
             self._skip = False
 
@@ -320,11 +388,16 @@ class SGMApp(App):
         t = self._typing
         if t is None:
             return
-        t["shown"] = min(len(t["text"]), t["shown"] + max(1, config.TYPE_SPEED // 30))
-        t["body"].update(t["styled"][:t["shown"]])
+        if t["hold"]:                      # a beat after a sentence, a comma, a thinking step
+            t["hold"] -= 1
+            return
         if t["shown"] >= len(t["text"]):
             self._typing = None
             self._pump()
+            return
+        step = max(1, round(config.TYPE_SPEED / 30 * t["speed"]))
+        t["shown"], t["hold"] = type_step(t["text"], t["shown"], step)
+        t["body"].update(t["styled"][:t["shown"]])
 
     def finish_animations(self):
         """Show everything that is still typing or waiting, right now."""
@@ -364,7 +437,28 @@ class SGMApp(App):
     def show_status(self, state, meta):
         p = state["player"]
         frac = max(0.0, p["hp"] / p["max_hp"]) if p["max_hp"] else 0
+        if self._hp_shown is not None and abs(frac - self._hp_shown) > 1e-9 and self.typewriter:
+            self._hp_anim = {"from": self._hp_shown, "to": frac, "t0": time.time(),
+                             "flash": RED if frac < self._hp_shown else GREEN}
+        self._hp_shown, self._status = frac, (state, meta)
+        self._draw_status()
+        self._refresh_context(state, meta)
+        rule = Text("── ", style=FAINT, no_wrap=True, overflow="crop")
+        rule.append(f"{ui.fmt_clock(state['clock'])} · {state['location']} ", style=DIM)
+        rule.append("─" * 300, style=FAINT)
+        self._enqueue(Static(rule, classes="rule"))
+        self.in_turn, self._msg_started, self._new_para = True, False, True
+
+    def _draw_status(self):
+        """The status bar. While HP changes, the bar drains or fills and the number flashes."""
+        state, meta = self._status
+        p, a = state["player"], self._hp_anim
+        k = min(1.0, (time.time() - a["t0"]) / HP_ANIM_SECONDS) if a else 1.0
+        frac = a["from"] + (a["to"] - a["from"]) * k if a else self._hp_shown
+        if a and k >= 1.0:
+            self._hp_anim = None
         hp_color = GREEN if frac > 0.5 else YELLOW if frac > 0.25 else RED
+        num_color = blend(a["flash"], hp_color, k) if a else hp_color
         filled = round(frac * 10)
         t = Text(" ")
         sep = lambda: t.append("  │  ", style="#444444")
@@ -374,7 +468,7 @@ class SGMApp(App):
         t.append("HP ", style=DIM)
         t.append("━" * filled, style=hp_color)
         t.append("━" * (10 - filled), style="#3a3a3a")
-        t.append(f" {p['hp']}/{p['max_hp']}", style=hp_color)
+        t.append(f" {p['hp']}/{p['max_hp']}", style=f"bold {num_color}" if a else hp_color)
         sep()
         t.append(ui.power_text(meta, p), style=VIOLET)
         sep()
@@ -389,12 +483,6 @@ class SGMApp(App):
             t.append(f"{len(active)} quest{'s' if len(active) > 1 else ''}", style=CYAN)
         self.status_text = t.plain
         self.query_one("#status", Static).update(t)
-        self._refresh_context(state, meta)
-        rule = Text("── ", style=FAINT, no_wrap=True, overflow="crop")
-        rule.append(f"{ui.fmt_clock(state['clock'])} · {state['location']} ", style=DIM)
-        rule.append("─" * 300, style=FAINT)
-        self._enqueue(Static(rule, classes="rule"))
-        self.in_turn, self._msg_started, self._new_para = True, False, True
 
     def _engine_text(self, lines, scramble=False):
         body = Text()
@@ -425,8 +513,36 @@ class SGMApp(App):
             if not has_dice or not self.typewriter:
                 body.update(self._engine_text(lines))
             self._enqueue(row, after=after)
+        banners = event_banners(lines)
+        for b in banners:
+            if b[3]:
+                self._banner(*b[:3])         # a new place: its name before the story describes it
         if was_turn or self._turn_buf:
             self._flush_story()
+        for b in banners:
+            if not b[3]:
+                self._banner(*b[:3])
+
+    def _banner(self, title, subtitle, color):
+        widget = Static(banner_text(title, subtitle, color), classes="event")
+        width = len(title) + 8
+
+        def shimmer():
+            frame = {"n": 0}
+
+            def step():
+                frame["n"] += 1
+                done = frame["n"] >= width + 8
+                widget.update(banner_text(title, subtitle, color, None if done else frame["n"] - 4))
+            self.set_interval(0.04, step, repeat=width + 8)
+        self._enqueue(widget, after=shimmer if self.typewriter else None)
+
+    def show_thought(self, text):
+        """How the game read what you typed: its thought process, shown before anything is decided."""
+        body = Static(Text(""), classes="body")
+        self._enqueue(Horizontal(Static(Text("✧", style=VIOLET), classes="marker"), body, classes="row"),
+                      type_body=body, type_text=text, styled=Text(text, style=f"italic {blend(VIOLET, DIM, 0.45)}"),
+                      speed=1.6)
 
     def _roll_dice(self, body, lines):
         frames = {"n": 0}
@@ -697,6 +813,8 @@ class SGMApp(App):
             act.update(Text(label, style=DIM))
         else:
             act.update("")
+        if self._hp_anim and self._status:          # the HP bar is still moving
+            self._draw_status()
         self._update_footer()
 
     def _scrolled_up(self):

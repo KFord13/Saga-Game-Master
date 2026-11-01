@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0
+App
+- The story types with rhythm: a beat after each sentence and comma. The advisor's words type fast
+  and mechanical, its thinking and people's thoughts slowly.
+- Big moments get a shimmering banner: level up, rank up, evolution, new quest, quest complete,
+  victory, falling, a new companion, and the name of each new place before it is described.
+- The HP bar drains or fills over a second and the number flashes red or green when HP changes.
+
+Thought processes
+- How the game read what you typed is shown first (✧ attack → a lone wild beast · STR · medium),
+  so you can see why something was refused.
+- The person you talked to, helped or attacked gets a private thought, in violet:
+  (Gobta thinks: ...). The engine picks who thinks and how they feel about you; the narrator only
+  words it, and the thought is checked like the rest of the narration.
+- Advisor skills show their thinking before an answer (⟐ Raphael: Thought Acceleration ▸ Analytical
+  Appraisal ▸ Parallel Calculation), from world.json `advisor_skills` "process".
+- The narrator can no longer write 《 》 advisor words itself, or copy them from earlier turns.
+
 ## 0.7.0
 Game
 - Advisor skills (world.json `advisor_skills`; in Tensura: Raphael, Ciel, Manas). If you have one, it

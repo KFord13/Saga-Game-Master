@@ -468,15 +468,30 @@
   "advisor_skills": {
     "Raphael": {
       "answer": "Answer.",
-      "warn": "Notice."
+      "warn": "Notice.",
+      "process": [
+        "Thought Acceleration",
+        "Analytical Appraisal",
+        "Parallel Calculation"
+      ]
     },
     "Ciel": {
       "answer": "Answer.",
-      "warn": "Notice."
+      "warn": "Notice.",
+      "process": [
+        "Thought Acceleration",
+        "Analytical Appraisal",
+        "Future Prediction"
+      ]
     },
     "Manas": {
       "answer": "Answer.",
-      "warn": "Notice."
+      "warn": "Notice.",
+      "process": [
+        "Thought Acceleration",
+        "Analytical Appraisal",
+        "Future Prediction"
+      ]
     }
   }
 }

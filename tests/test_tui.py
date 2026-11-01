@@ -112,6 +112,53 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(t[:17].spans, [])                                  # the narration part stays plain
         self.assertEqual(str(tui.story_text('He says "Wai')[8:].spans[0].style), tui.DIALOGUE)   # colored while typing
 
+    def test_thoughts_and_the_advisor_thinking_have_their_own_look(self):
+        t = tui.story_text("(Gobta thinks: this one smells like the forest.)")
+        self.assertEqual(t.plain, "Gobta thinks  this one smells like the forest.")
+        self.assertIn(tui.THOUGHT, str(t.spans[-1].style))
+        self.assertIn("italic", str(t.spans[-1].style))
+        self.assertLess(tui.speed_for("(Gobta thinks: hm.)"), 1)                       # thoughts type slowly
+        self.assertLess(tui.speed_for("⟐ Raphael: Thought Acceleration ▸ Analytical Appraisal"), 0.5)
+        self.assertGreater(tui.speed_for("《Answer. It is weak.》"), 1)                 # the advisor is mechanical
+
+    def test_the_typewriter_takes_a_beat_after_punctuation(self):
+        text = 'You wait. "Hello," she says. Version 3.5 is fine.'
+        self.assertEqual(tui.type_step(text, 0, 30), (9, tui.PAUSES["."]))            # stops after "wait."
+        self.assertEqual(tui.type_step(text, 9, 30)[0], 17)                             # after "Hello," (inside quotes)
+        shown, hold = tui.type_step(text, 29, 15)
+        self.assertEqual((shown, hold), (44, 0))                                         # "3.5" is not a sentence end
+        self.assertEqual(tui.type_step("Done.", 0, 50), (5, tui.PAUSES["."]))
+
+    def test_big_moments_get_banners(self):
+        lines = ["[TRAVEL] Vine goes to Kingdom of Blumund (4h 00m).", "[ATTACK] Vine attacks a wolf: d20(20) -> HIT",
+                 "[RESULT] a wolf is DEFEATED.", "[LEVEL UP] Vine is now level 2 (+5 max HP).",
+                 "[WORLD VOICE] Rank increased to D."]
+        got = tui.event_banners(lines)
+        self.assertEqual(got[0], ("KINGDOM OF BLUMUND", "", tui.BLUE, True))           # shown before the story
+        self.assertEqual([g[0] for g in got[1:]], ["VICTORY", "LEVEL UP"])              # at most three
+        self.assertEqual(tui.event_banners(["[LOOK] The character takes in their surroundings."]), [])
+        plain = tui.banner_text("LEVEL UP", "level 2", tui.GREEN)
+        shimmer = tui.banner_text("LEVEL UP", "level 2", tui.GREEN, glow_at=6)
+        self.assertEqual(plain.plain, shimmer.plain)
+        self.assertNotEqual(str(plain.spans[6].style), str(shimmer.spans[6].style))     # the glow passes over it
+
+    async def test_the_hp_bar_moves_and_flashes_when_hp_changes(self):
+        st = {"player": {"name": "Vine", "race": "Goblin", "level": 1, "hp": 12, "max_hp": 12, "power": 1100,
+                         "tier": 1, "coins": 0}, "location": "Wild", "clock": 480, "quests": []}
+        app = tui.SGMApp(runner=lambda: input("> "))
+        app.typewriter = True
+        async with app.run_test(size=(90, 30)) as pilot:
+            app.show_status(st, {})
+            self.assertIsNone(app._hp_anim)                                                # nothing to animate yet
+            app.show_status({**st, "player": {**st["player"], "hp": 3}}, {})
+            self.assertEqual((app._hp_anim["from"], app._hp_anim["to"], app._hp_anim["flash"]), (1.0, 0.25, tui.RED))
+            for _ in range(40):
+                await pilot.pause(0.05)
+                if app._hp_anim is None:
+                    break
+            self.assertIsNone(app._hp_anim)                                                # it settles
+            self.assertIn("3/12", app.status_text)
+
     async def test_settings_panel_changes_the_model_while_the_game_runs(self):
         saved = (config.MODEL, config.DIRECTOR_MODEL, config.NUM_CTX, llm.list_models, llm.warm, llm.unload)
         llm.list_models = lambda: ["model-a:7b", "model-b:12b"]

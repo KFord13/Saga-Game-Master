@@ -37,7 +37,7 @@ SKIP_START = COMMON | {"he", "she", "they", "it", "you", "we", "there", "this", 
                        "nobody", "somebody", "anyone", "one", "each", "both", "all", "some", "many", "few", "the", "a", "an"}
 NAME_VERBS = ("laughs|says|speaks|grunts|smiles|nods|shouts|steps|walks|approaches|appears|arrives|turns|growls|"
               "whispers|asks|replies|looks|stares|grins|sighs|waves|bows|enters|emerges|draws|attacks|calls|cries|"
-              "snarls|mutters|frowns|chuckles|barks|hisses|bellows|snorts|scoffs|laughed|said|spoke|nodded|smiled")
+              "snarls|mutters|frowns|chuckles|barks|hisses|bellows|snorts|scoffs|laughed|said|spoke|nodded|smiled|thinks")
 QUOTED = re.compile(r"[\"“《][^\"”》]*[\"”》]")      # dialogue, and an advisor skill's 《 》 words
 INITIAL_NAME = re.compile(r"^[\"“‘']?([A-Z][a-z]+)(?:\s+[A-Z][a-z]+)?\s+(?:" + NAME_VERBS + r")\b")
 
@@ -92,6 +92,8 @@ def unknown_names(narration, known):
 
 def sentence_problems(sentence, known, vocab):
     probs = [f"invented name: {n}" for n in unknown_names(sentence, known)]
+    if "《" in sentence or "⟐" in sentence:
+        probs.append("the advisor skill's words are written by the game, not the narrator")
     m = INITIAL_NAME.match(sentence)
     if m:
         w = m.group(1).lower()

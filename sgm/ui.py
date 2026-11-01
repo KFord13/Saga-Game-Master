@@ -31,6 +31,13 @@ def perf(label, seconds, tokens):
         _backend.perf(label, seconds, tokens)
 
 
+def thought(text):
+    """The game's reading of what you typed, shown before anything is decided."""
+    if _backend:
+        return _backend.thought(text)
+    print(f"  ✧ {text}")
+
+
 def out(text):
     sys.stdout.write(text)
     sys.stdout.flush()

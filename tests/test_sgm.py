@@ -544,6 +544,11 @@ class StrictGameTests(unittest.TestCase):
         self.save.set_meta(meta)
         return meta
 
+    def answer(self):
+        """Raphael's words in the last narration, without its thinking line."""
+        said = self.save.recent(1)[0]["narration"]
+        return said.split("\n\n", 1)[1] if said.startswith("⟐") else said
+
     def engine_text(self):
         return self.save.db.execute("SELECT engine_text FROM turns ORDER BY id DESC LIMIT 1").fetchone()[0]
 
@@ -680,11 +685,13 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(st["clock"], clock)                                       # thought acceleration: no time passes
         self.assertEqual(self.m.gen_calls, calls)                                  # and no narrator call: instant
         self.assertFalse(tracker.find(st["scene"]["items"], "rusty knife")["hidden"])   # found without a roll
-        self.assertTrue(self.save.recent(1)[0]["narration"].startswith("《Answer. Concealed here: rusty knife."))
+        self.assertTrue(self.save.recent(1)[0]["narration"].startswith(              # its thinking, from world.json
+            "⟐ Raphael: Thought Acceleration ▸ Analytical Appraisal ▸ Parallel Calculation\n\n《Answer."))
+        self.assertTrue(self.answer().startswith("《Answer. Concealed here: rusty knife."))
         for missed in ("other", "unclear"):                                        # the parser missed it, the name did not
             self.m.actions.append(A(missed))
             engine.take_turn(self.save, "Raphael, what else is here?")
-            self.assertTrue(self.save.recent(1)[0]["narration"].startswith("《Answer."), missed)
+            self.assertTrue(self.answer().startswith("《Answer."), missed)
         # the parser often writes your skill into "skill" for ordinary talk: that is still talk, not a question
         self.assertEqual(self.turn(A("talk", target="Gobta", skill="Raphael"), "talk to Gobta"), 0)
 
@@ -703,7 +710,7 @@ class StrictGameTests(unittest.TestCase):
         self.assertNotIn("[THREAT]", text)                                       # asking gives it no free attack
         self.assertEqual(self.save.state()["player"]["hp"], hp)
         self.turn(A("unclear"), "Raphael, what is that beast?")                 # the parser gave up; the engine did not
-        self.assertTrue(self.save.recent(1)[0]["narration"].startswith("《Answer. A dangerous predator has EP"))
+        self.assertTrue(self.answer().startswith("《Answer. A dangerous predator has EP"))
         self.turn(A("insight", target="Rimuru"))
         self.assertIn("《Answer. Rimuru: Name: Rimuru Tempest", self.save.recent(1)[0]["narration"])   # from the card
         self.turn(A("insight", target="flat stone"))
@@ -715,10 +722,37 @@ class StrictGameTests(unittest.TestCase):
         known = audit.known_words("Rimuru Gobta Tempest damp cave")
         self.assertTrue(audit.check("Rimuru walks into the cave.", "", known, known, ["Rimuru"]))
         self.assertFalse(audit.check('Gobta says that Rimuru rules Tempest.', "", known, known, ["Rimuru"]))
-        self.assertFalse(audit.check('《Answer. Rimuru smiles often.》 You nod.', "", known, known, ["Rimuru"]))
+        self.assertFalse(audit.check('"Rimuru smiles often. Rimuru laughs a lot," Gobta says.', "", known, known, ["Rimuru"]))
+        self.assertTrue(audit.check('《Answer. You are safe.》', "", known, known, []))     # only the game writes those
         self.m.drafts += ["You look around the damp cave. Rimuru laughs beside you."] * 3
         self.turn(A("look"))
         self.assertEqual(self.save.recent(1)[0]["narration"], "You look around the damp cave.")
+
+    def test_people_you_deal_with_get_a_private_thought(self):
+        self.meet("Gobta")
+        self.turn(A("talk", target="Gobta"))
+        self.assertIn("[THOUGHT] Gobta is friendly toward you.", self.engine_text())   # the engine picks who and how
+        self.assertIn("(Name thinks: ...)", self.m.last_system)                        # the narrator only words it
+        self.turn(A("look"))
+        self.assertNotIn("[THOUGHT]", self.engine_text())                              # only the one you dealt with
+        st = self.kill("a lone wild beast")
+        self.assertNotIn("[THOUGHT]", self.engine_text())                              # the dead do not think
+        self.assertIn("(Name thinks", self.m.last_system)
+        self.assertFalse(audit.check("(Gobta thinks: this one is kind.)", "", audit.known_words("Gobta"),
+                                     audit.known_words("Gobta"), []))
+
+    def test_the_game_shows_how_it_read_your_action(self):
+        self.assertEqual(engine.intent_text(A("attack", target="a lone wild beast", skill="Blade Transformation")),
+                         "attack → a lone wild beast · using Blade Transformation · STR · medium")
+        self.assertEqual(engine.intent_text(A("travel", destination="north")), "travel → north")
+        self.assertEqual(engine.intent_text(A("unclear")), "I could not read that as one action.")
+        shown = []
+        real, ui.thought = ui.thought, shown.append
+        try:
+            self.turn(A("look"))
+        finally:
+            ui.thought = real
+        self.assertEqual(shown, ["look"])
 
     def test_dialogue_rules_reach_the_narrator(self):
         self.turn(A("look"), '"Hello?" I call out.')
