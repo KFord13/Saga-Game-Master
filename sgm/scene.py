@@ -130,9 +130,10 @@ def build(save, state, meta, rng, location=None, seeds=()):
                                   "power": seed.get("power")})
         else:
             scene["items"].append({"name": seed["name"].lower(), "desc": seed.get("desc", ""), "hidden": False})
-    if trade:   # the model only picks WHICH feature or person trades; whether anyone does is the engine's call
-        named = [*scene["features"], *(n["name"] for n in scene["npcs"] if not n["hostile"])]
-        pick = next((x for x in named if tracker.name_match(raw.get("shop") or "", x)), None)
+    if trade:   # the model only suggests WHICH person or feature trades; whether anyone does is the engine's call
+        traders = [x for x in (*(n["name"] for n in scene["npcs"] if not n["hostile"] and not tracker.is_named(n["name"])),
+                               *scene["features"]) if has_trade(meta, x, "")]     # "a weary merchant", "shop fronts"
+        pick = next((x for x in traders if tracker.name_match(raw.get("shop") or "", x)), traders[0] if traders else None)
         if not pick:
             scene["features"].append(SHOP_FALLBACK)
             pick = SHOP_FALLBACK

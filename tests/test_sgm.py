@@ -478,6 +478,13 @@ class StrictGameTests(unittest.TestCase):
         sc = scene.build(self.save, st, meta, random.Random(1), "Market Square")
         self.assertEqual(sc["shop"]["name"], scene.SHOP_FALLBACK)
         self.assertIn(scene.SHOP_FALLBACK, sc["features"])
+        self.m.scenes.append({**CAVE, "npcs": [{"name": "a weary merchant", "desc": "", "hostile": False}],
+                              "shop": "Freedom Association Main Branch"})   # not in its lists: the engine looks
+        self.assertEqual(scene.build(self.save, st, meta, random.Random(1), "Market Square")["shop"]["name"],
+                         "a weary merchant")
+        self.m.scenes.append({**CAVE, "features": ["a notice board", "a spice stall"], "shop": "notice board"})
+        self.assertEqual(scene.build(self.save, st, meta, random.Random(1), "Market Square")["shop"]["name"],
+                         "a spice stall")                                   # a notice board does not trade
         self.m.scenes.append({**CAVE, "shop": "stone walls"})               # no trade here, whatever the model says
         self.assertNotIn("shop", scene.build(self.save, st, meta, random.Random(1), "Deeper tunnel"))
         keeper = {**sc, "features": [], "shop": {"name": "a shopkeeper", "wares": []},

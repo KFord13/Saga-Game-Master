@@ -145,10 +145,15 @@ FEELINGS = {-3: "hates you", -2: "is angry with you", -1: "is wary of you", 0: "
             1: "is friendly toward you", 2: "trusts you", 3: "is loyal to you"}
 
 
+def is_named(name):
+    """"Gobta" is a named person; "a weary merchant" is not."""
+    return bool(PROPER.search(re.sub(r"^(?:A|An|The) ", "", name)))
+
+
 def npc_key(name, location):
     """Named people are the same person everywhere. Generic ones ("a guard") are remembered only
     where you met them, so every town's guard is not the same guard."""
-    return name if PROPER.search(re.sub(r"^(?:A|An|The) ", "", name)) else f"{name} @ {location}"
+    return name if is_named(name) else f"{name} @ {location}"
 
 
 def remember(state, name, location, change=0, note="", cap=3):
