@@ -118,7 +118,8 @@
     "merchant": [
       {
         "name": "coin pouch",
-        "desc": "a small pouch of coins"
+        "desc": "a small pouch of coins",
+        "coins": 50
       }
     ],
     "swordsmen": [
@@ -191,8 +192,11 @@
   "loot": [
     {
       "name": "copper coins",
-      "desc": "a few dull copper coins",
-      "chance": 0.5
+      "chance": 0.5,
+      "coins": [
+        1,
+        10
+      ]
     },
     {
       "name": "monster hide",
@@ -251,5 +255,70 @@
         "npc_leave_chance": 0.2
       }
     ]
-  }
+  },
+  "shop_hubs": [
+    "market",
+    "shop",
+    "store",
+    "merchant",
+    "trade",
+    "trading",
+    "goods",
+    "bazaar",
+    "inn",
+    "tavern",
+    "city",
+    "town",
+    "village"
+  ],
+  "price_list": [
+    {
+      "name": "healing potion",
+      "desc": "a small vial that restores 10 HP",
+      "price": 30,
+      "effect": {
+        "heal": 10
+      }
+    },
+    {
+      "name": "travel rations",
+      "desc": "dried meat and hard bread",
+      "price": 4
+    },
+    {
+      "name": "rope",
+      "desc": "a coil of sturdy rope",
+      "price": 5
+    },
+    {
+      "name": "lantern",
+      "desc": "a small oil lantern",
+      "price": 12
+    },
+    {
+      "name": "dagger",
+      "desc": "a slim dagger",
+      "price": 25
+    },
+    {
+      "name": "iron sword",
+      "desc": "a plain, serviceable sword",
+      "price": 60
+    },
+    {
+      "name": "monster hide",
+      "desc": "a rough piece of hide",
+      "price": 12
+    },
+    {
+      "name": "fang",
+      "desc": "a sharp fang",
+      "price": 8
+    },
+    {
+      "name": "magic stone",
+      "desc": "a small crystal holding a trace of magicules",
+      "price": 120
+    }
+  ]
 }

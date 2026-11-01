@@ -139,8 +139,10 @@ class StrictGameTests(unittest.TestCase):
         return self.save.turn_count() - before
 
     def test_character_has_class_kit(self):
-        names = [i["name"] for i in self.save.state()["player"]["inventory"]]
-        self.assertIn("coin pouch", names)   # first class option is Merchant
+        p = self.save.state()["player"]
+        self.assertEqual(p["coins"], 50)          # first class option is Merchant: the coin pouch is coins
+        self.assertNotIn("coin pouch", [i["name"] for i in p["inventory"]])
+        self.assertIn("Purse: 50 coins", self.save.get_kv("intro"))
 
     def test_bare_word_does_not_start_an_event(self):
         calls = self.m.gen_calls
@@ -448,11 +450,79 @@ class StrictGameTests(unittest.TestCase):
             config.DEBUG = False
         self.assertIn("off", debuglog.report())
 
+    # ---------------- v0.6: coins and shops ----------------
+    def market(self, coins=0, shop="a fruit stall"):
+        """Walk to a trading place. The model names which feature trades; the engine decides if anyone does."""
+        st = self.save.state()
+        st["player"]["coins"] = coins
+        st["scene"]["exits"].append({"label": "road to the market", "leads_to": "Market Square"})
+        self.save.update_state(st)
+        self.m.scenes.append({**CAVE, "features": ["a fruit stall", "cobbled ground"], "shop": shop})
+        self.assertEqual(self.turn(A("travel", destination="market")), 1)
+        return self.save.state()
+
+    def test_shops_only_where_the_place_trades(self):
+        self.assertIsNone(self.save.state()["scene"].get("shop"))           # a cave in the wild: no trade
+        self.assertEqual(self.turn(A("buy", item="healing potion")), 0)
+        st = self.market()
+        self.assertEqual(st["scene"]["shop"]["name"], "a fruit stall")
+        self.assertIn("healing potion", [w["name"] for w in st["scene"]["shop"]["wares"]])
+        self.assertIn("Trader here: a fruit stall", self.m.last_user)        # the narrator knows the wares
+        meta = self.save.meta()
+        self.m.scenes.append({**CAVE, "shop": "a ghost"})                   # the model names nothing real
+        sc = scene.build(self.save, st, meta, random.Random(1), "Market Square")
+        self.assertEqual(sc["shop"]["name"], scene.SHOP_FALLBACK)
+        self.assertIn(scene.SHOP_FALLBACK, sc["features"])
+        self.m.scenes.append({**CAVE, "shop": "stone walls"})               # no trade here, whatever the model says
+        self.assertNotIn("shop", scene.build(self.save, st, meta, random.Random(1), "Deeper tunnel"))
+        keeper = {**sc, "features": [], "shop": {"name": "a shopkeeper", "wares": []},
+                  "npcs": [{"name": "a shopkeeper", "desc": "", "hostile": False}]}
+        self.assertTrue(scene.shop_here(keeper))
+        keeper["npcs"] = []                                                  # killed or gone: no more trade
+        self.assertIsNone(scene.shop_here(keeper))
+
+    def test_buying(self):
+        self.market(coins=40)
+        self.assertEqual(self.turn(A("buy", item="potion")), 1)
+        p = self.save.state()["player"]
+        self.assertEqual(p["coins"], 10)
+        self.assertEqual(tracker.find(p["inventory"], "healing potion")["effect"], {"heal": 10})
+        self.assertEqual(self.turn(A("buy", item="healing potion")), 0)      # 30 coins, you have 10
+        self.assertEqual(self.turn(A("buy", item="dragon egg")), 0)          # not sold here
+        self.assertEqual(self.save.state()["player"]["coins"], 10)
+        st = self.save.state()
+        st["player"]["hp"] = 1
+        self.save.update_state(st)
+        self.turn(A("use", item="healing potion"))
+        p = self.save.state()["player"]
+        self.assertEqual(p["hp"], min(p["max_hp"], 11))
+        self.assertIsNone(tracker.find(p["inventory"], "healing potion"))
+
+    def test_selling(self):
+        st = self.market(coins=0)
+        st["player"]["inventory"] += [{"name": "fang", "qty": 2, "desc": ""}, {"name": "stone", "qty": 1, "desc": ""}]
+        self.save.update_state(st)
+        self.assertEqual(self.turn(A("sell", item="fang")), 1)
+        p = self.save.state()["player"]
+        self.assertEqual(p["coins"], 4)                                      # half of the listed 8
+        self.assertEqual(tracker.find(p["inventory"], "fang")["qty"], 1)
+        self.assertEqual(self.turn(A("sell", item="stone")), 0)              # a plain stone is not a magic stone
+        self.assertEqual(self.turn(A("sell", item="iron sword")), 0)         # you do not have one
+        self.assertEqual(self.save.state()["player"]["coins"], 4)
+
+    def test_coins_from_loot(self):
+        before = self.save.state()["player"]["coins"]
+        st = self.kill("a lone wild beast", {"loot": [{"name": "copper coins", "coins": [5, 5], "chance": 1.0}]})
+        self.assertEqual(st["player"]["coins"], before + 5)
+        self.assertNotIn("copper coins", [i["name"] for i in st["scene"]["items"]])   # coins are not an item
+        self.assertIn(f"purse: {before + 5} coins", self.m.last_user)
+
     def test_old_saves_are_upgraded(self):
         old = {"story": "x", "player": {"name": "A", "inventory": ["rope"]}, "location": "Wild", "clock": 0}
         st = tracker.ensure_state(old)
         self.assertEqual(st["player"]["inventory"][0]["name"], "rope")
         self.assertEqual(st["quests"], [])
+        self.assertEqual(st["player"]["coins"], 0)
 
     def test_name_matching(self):
         self.assertTrue(tracker.name_match("the knives", "knife") or tracker.name_match("knife", "rusty knife"))

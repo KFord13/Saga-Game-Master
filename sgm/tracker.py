@@ -44,18 +44,19 @@ def ensure_state(state):
     state.setdefault("seeds", [])
     state.setdefault("places", {})
     state["player"].setdefault("inventory", [])
+    state["player"].setdefault("coins", 0)
     state["player"]["inventory"] = [i if isinstance(i, dict) else {"name": str(i), "qty": 1, "desc": ""}
                                     for i in state["player"]["inventory"]]
     return state
 
 
 # ---------------- inventory ----------------
-def add_item(inv, name, qty=1, desc=""):
+def add_item(inv, name, qty=1, desc="", effect=None):
     have = find(inv, name)
     if have and tokens(have["name"]) == tokens(name):
         have["qty"] += qty
     else:
-        inv.append({"name": name, "qty": qty, "desc": desc})
+        inv.append({"name": name, "qty": qty, "desc": desc, **({"effect": effect} if effect else {})})
 
 
 def remove_item(inv, name, qty=1):

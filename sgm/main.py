@@ -52,7 +52,8 @@ def new_game(slot):
 def show_stats(state, meta):
     p = state["player"]
     print(f"\n{p['name']}, {p['race']}, level {p['level']} (XP {p['xp']}/{100 * p['level']})")
-    print(f"HP {p['hp']}/{p['max_hp']}  AC {p['ac']}  Power {ui.power_text(meta, p)}  (combat tier {p['tier']})")
+    print(f"HP {p['hp']}/{p['max_hp']}  AC {p['ac']}  Power {ui.power_text(meta, p)}  (combat tier {p['tier']})"
+          f"  Coins {p.get('coins', 0)}")
     print("  ".join(f"{s.upper()} {p['stats'][s]} ({dice.mod(p['stats'][s]):+d})" for s in dice.STATS))
     o = {k: v for k, v in p.get("origin", {}).items() if v}
     print("Background: " + ", ".join(f"{k} {v}" for k, v in o.items()))
@@ -82,7 +83,8 @@ def play(save):
             elif cmd == "stats":
                 show_stats(state, save.meta())
             elif cmd in ("inventory", "inv", "i"):
-                print("\nINVENTORY\n" + tracker.inventory_text(tracker.ensure_state(state)["player"]["inventory"]))
+                p = tracker.ensure_state(state)["player"]
+                print(f"\nINVENTORY ({p['coins']} coins)\n" + tracker.inventory_text(p["inventory"]))
             elif cmd in ("quests", "q"):
                 print("\nQUESTS\n" + tracker.quests_text(tracker.ensure_state(state), only_active=False))
             elif cmd == "abandon":

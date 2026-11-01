@@ -28,6 +28,7 @@ DIM, FAINT, BAR_BG = "#8a8a8a", "#5c5c5c", "#262626"
 TAG_COLORS = {
     "ATTACK": RED, "COUNTER": RED, "THREAT": RED, "ENCOUNTER": YELLOW, "CHECK": YELLOW, "SEARCH": YELLOW,
     "RESULT": "#abb2bf", "LOOT": GREEN, "TAKE": GREEN, "DROP": GREEN, "USE": GREEN, "XP": GREEN, "LEVEL UP": GREEN,
+    "BUY": YELLOW, "SELL": YELLOW,
     "TRAVEL": BLUE, "REST": BLUE, "TALK": BLUE, "LOOK": BLUE, "SCENE": BLUE, "ACTION": BLUE,
     "QUEST": CYAN, "QUEST COMPLETE": CYAN, "WORLD VOICE": VIOLET, "WORLD": VIOLET, "ENGINE": YELLOW,
 }
@@ -189,7 +190,8 @@ class SGMApp(App):
         self.prog = {"label": "", "tokens": 0, "cap": 0, "t0": time.time()}
         self.last_perf = ""
         self.sugg, self.sel, self.sel_explicit = [], 0, False
-        self.ctx = {"items": [], "npcs": [], "exits": [], "inventory": [], "hub": False, "cards": []}
+        self.ctx = {"items": [], "npcs": [], "exits": [], "inventory": [], "hub": False, "cards": [],
+                    "wares": [], "sellable": []}
         self._cards_world = None
         self._queue = collections.deque()  # widgets waiting to be shown, in order
         self._typing = None                # the line currently typing itself out
@@ -345,6 +347,8 @@ class SGMApp(App):
         sep()
         t.append(ui.power_text(meta, p), style=VIOLET)
         sep()
+        t.append(f"{p.get('coins', 0)} coins", style=YELLOW)
+        sep()
         t.append(state["location"], style=BLUE)
         sep()
         t.append(ui.fmt_clock(state["clock"]), style=DIM)
@@ -484,10 +488,14 @@ class SGMApp(App):
         self.ctx["exits"] = [e["label"] for e in sc.get("exits", [])]
         self.ctx["inventory"] = [i["name"] if isinstance(i, dict) else str(i) for i in state["player"].get("inventory", [])]
         try:
-            from . import scene as scene_mod
+            from . import scene as scene_mod, tracker
             self.ctx["hub"] = bool(sc) and scene_mod.can_offer_quest(meta, state)
+            shop = scene_mod.shop_here(sc) if sc else None
+            self.ctx["wares"] = [w["name"] for w in shop["wares"]] if shop else []
+            self.ctx["sellable"] = [i for i in self.ctx["inventory"]
+                                    if any(tracker.tokens(i) == tracker.tokens(w) for w in self.ctx["wares"])]
         except Exception:
-            self.ctx["hub"] = False
+            self.ctx.update(hub=False, wares=[], sellable=[])
         wid = meta.get("id")
         if wid and wid != self._cards_world:
             try:
@@ -521,6 +529,8 @@ class SGMApp(App):
         options += [(f"attack {n}", "present") for n in self.ctx["npcs"]]
         options += [(f"go {e}", "exit") for e in self.ctx["exits"]]
         options += [(f"use the {i}", "you carry it") for i in self.ctx["inventory"]]
+        options += [(f"buy the {w}", "for sale here") for w in self.ctx["wares"]]
+        options += [(f"sell the {i}", "the trader buys it") for i in self.ctx["sellable"]]
         words = v.split()
         starts = lambda w, opt: any(ow.startswith(w) for ow in opt.lower().split())
         hits = [o for o in options if o[0].startswith(v) or all(starts(w, o[0]) for w in words)]

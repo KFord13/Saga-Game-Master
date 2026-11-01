@@ -94,6 +94,10 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("attack a weary traveler", got)              # "ta" inside a word is not a match
         self.assertEqual(first("go n"), ["go north to the Entertainment District"])
         self.assertIn("use the coin pouch", first("use"))
+        self.assertEqual(first("buy"), [])                                 # nothing for sale here
+        app.ctx.update(wares=["healing potion"], sellable=["fang"])
+        self.assertIn("buy the healing potion", first("buy"))
+        self.assertIn("sell the fang", first("sell"))
         self.assertEqual(first(""), [])
 
     async def test_tab_completes_and_enter_runs_the_highlighted_choice(self):

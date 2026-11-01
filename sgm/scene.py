@@ -21,8 +21,9 @@ SCENE_SCHEMA = {
             "required": ["name", "desc", "hostile"]}},
         "exits": {"type": "array", "items": {"type": "object", "properties": {
             "label": {"type": "string"}, "leads_to": {"type": "string"}}, "required": ["label", "leads_to"]}},
+        "shop": {"type": "string"},
     },
-    "required": ["summary", "features", "items", "npcs", "exits"],
+    "required": ["summary", "features", "items", "npcs", "exits", "shop"],
 }
 
 SCENE_PROMPT = """You write the starting facts for one small scene of a text adventure. These facts are saved and are the ONLY things that will exist here, so keep them ordinary and believable for the place.
@@ -32,16 +33,19 @@ Rules:
 - items: up to 3 loose objects. Mundane unless the place description clearly says otherwise. Do NOT add weapons, treasure or magic items unless the place description clearly says so. hidden=true for things that must be searched for. Names are short lowercase nouns.
 - npcs: people or creatures present. Default is none. Anyone you add must be generic and unnamed (for example "a weary traveler"), except characters listed under MUST INCLUDE. Never invent named characters.
 - exits: up to 3 ways out. label is how a player would describe it, leads_to is a short place name.
+- shop: if TRADE HERE is yes, copy the name of the one feature or person from your lists who buys and sells goods (a stall, a shopkeeper). If TRADE HERE is no, "none".
 - Nothing dramatic is happening. No fights, no emergencies, no events.
 Reply with JSON only.
 
 WORLD: {world}
 PLACE: {location}
 PLACE DESCRIPTION: {desc}
+TRADE HERE: {trade}
 MUST INCLUDE (named characters present): {must}
 PLAYER: {player}"""
 
 PROPER = re.compile(r"\b[A-Z][a-z]+")
+SHOP_FALLBACK = "a trader's stall"
 
 
 def trim_sentence(text, limit):
@@ -70,18 +74,34 @@ def residents(index, location, dead, rng, chance=0.5):
     return out[:3]
 
 
+def has_trade(meta, location, text):
+    """The place card (or the place name) mentions trade: one of the world's `shop_hubs` keywords."""
+    hubs = meta.get("shop_hubs") or []
+    return bool(hubs) and bool(re.search(r"\b(?:" + "|".join(map(re.escape, hubs)) + r")(?:e?s)?\b",
+                                         f"{location} {text}", re.I))
+
+
+def wares(meta):
+    """The world's price list, keeping only well-formed entries (world.json is hand-edited)."""
+    return [{"name": w["name"].lower(), "desc": w.get("desc", ""), "price": w["price"],
+             **({"effect": w["effect"]} if w.get("effect") else {})}
+            for w in meta.get("price_list") or []
+            if w.get("name") and isinstance(w.get("price"), int) and w["price"] > 0]
+
+
 def build(save, state, meta, rng, location=None, seeds=()):
     """Generate and validate a scene for `location`. `seeds` are quest things the engine places."""
     location = location or state["location"]
     index = save.index()
     card = index.find(location)
     desc = card["text"][:700] if card and card["kind"] == "location" else "(no description; keep it simple and ordinary)"
+    trade = has_trade(meta, location, card["text"] if card and card["kind"] == "location" else "") and bool(wares(meta))
     res = residents(index, location, state["dead"], rng)
     p = state["player"]
     msgs = [{"role": "system", "content": SCENE_PROMPT.format(
                 world=meta["title"], location=location, desc=desc,
                 must=", ".join(f"{c['name']} ({c['text'][:80]})" for c in res) or "(none)",
-                player=f"{p['name']}, a {p['race']}")},
+                player=f"{p['name']}, a {p['race']}", trade="yes" if trade else "no")},
             {"role": "user", "content": "Write the scene."}]
     raw = llm.json_chat(msgs, SCENE_SCHEMA, temperature=0.4) or {}
     allowed = {c["name"].lower() for c in res}
@@ -110,7 +130,23 @@ def build(save, state, meta, rng, location=None, seeds=()):
                                   "power": seed.get("power")})
         else:
             scene["items"].append({"name": seed["name"].lower(), "desc": seed.get("desc", ""), "hidden": False})
+    if trade:   # the model only picks WHICH feature or person trades; whether anyone does is the engine's call
+        named = [*scene["features"], *(n["name"] for n in scene["npcs"] if not n["hostile"])]
+        pick = next((x for x in named if tracker.name_match(raw.get("shop") or "", x)), None)
+        if not pick:
+            scene["features"].append(SHOP_FALLBACK)
+            pick = SHOP_FALLBACK
+        scene["shop"] = {"name": pick, "wares": wares(meta)}
     return scene
+
+
+def shop_here(scene):
+    """The trader, if it is still here (a shopkeeper can be killed or leave). None otherwise."""
+    shop = (scene or {}).get("shop")
+    if shop and (shop["name"] in scene["features"]
+                 or any(n["name"] == shop["name"] and not n["hostile"] for n in scene["npcs"])):
+        return shop
+    return None
 
 
 def visible_items(scene):
@@ -130,6 +166,9 @@ def scene_text(scene):
         lines.append("Changes since you were last here: " + "; ".join(scene["changes"]))
     if scene.get("mood"):
         lines.append("Mood of the people: " + scene["mood"])
+    shop = shop_here(scene)
+    if shop:
+        lines.append(f"Trader here: {shop['name']}, selling: " + ", ".join(f"{w['name']} ({w['price']} coins)" for w in shop["wares"]))
     return "\n".join(lines)
 
 

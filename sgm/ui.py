@@ -68,7 +68,7 @@ def status_bar(state, meta):
     print()
     print(BAR)
     print(f" {p['name']} | {p['race']} | Lv {p['level']} | HP {p['hp']}/{p['max_hp']} | "
-          f"{power_text(meta, p)} | {state['location']} | {fmt_clock(state['clock'])}")
+          f"{power_text(meta, p)} | {p.get('coins', 0)} coins | {state['location']} | {fmt_clock(state['clock'])}")
     print(BAR)
 
 

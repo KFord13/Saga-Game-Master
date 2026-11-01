@@ -95,8 +95,9 @@ def assign_stats(input_fn=input):
 def build_character(meta, name, race, stats, power, origin):
     hp = max(1, 12 + dice.mod(stats["con"]))
     kit = meta.get("starting_kits", {}).get((origin.get("class") or "").lower(), [])
-    inventory = [{"name": i["name"], "qty": i.get("qty", 1), "desc": i.get("desc", "")} for i in kit]
-    return {"name": name, "race": race, "level": 1, "xp": 0, "power": power,
+    inventory = [{"name": i["name"], "qty": i.get("qty", 1), "desc": i.get("desc", "")} for i in kit if "coins" not in i]
+    coins = sum(int(i["coins"]) for i in kit if "coins" in i)      # a kit entry with "coins" fills the purse
+    return {"name": name, "race": race, "level": 1, "xp": 0, "power": power, "coins": coins,
             "tier": world.tier_of(meta, power), "hp": hp, "max_hp": hp,
             "ac": 10 + dice.mod(stats["dex"]), "stats": stats,
             "techniques": [origin["skill"]] if origin.get("skill") else [], "inventory": inventory,
@@ -114,6 +115,8 @@ def intro_text(meta, p):
         parts.append(f"Starting skill: {o['skill']}.")
     if p["inventory"]:
         parts.append("Carrying: " + ", ".join(i["name"] for i in p["inventory"]) + ".")
+    if p.get("coins"):
+        parts.append(f"Purse: {p['coins']} coins.")
     parts.append(f"Starting power: {ui.power_text(meta, p)}.")
     return " ".join(parts)
 

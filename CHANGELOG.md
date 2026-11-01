@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+Game
+- Coins: a number on your character (status bar, /stats, /inventory), not an item. The Merchant's
+  coin pouch is 50 coins. Loot entries with "coins": [min, max] go straight into your purse.
+- Shops: towns, markets and other trading places (world.json `shop_hubs`, matched against the
+  place name and its card) get a trader when the scene is built. `buy` and `sell` use the world's
+  `price_list`; traders pay half the listed price and only buy what is on the list. Bought items
+  keep their effect (a healing potion heals when you use it). No trader, not for sale, or not
+  enough coins: refused, no time passes. Autocomplete offers what is for sale and what you can sell.
+
 ## 0.5.0
 Game
 - Loot: defeated generic creatures drop items from the world's loot table (dice decide). Drops lie

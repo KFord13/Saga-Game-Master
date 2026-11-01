@@ -20,7 +20,8 @@ from . import audit, config, debuglog, dice, llm, scene, tracker, ui, wiki, worl
 
 OPENING = "[The story begins.]"
 TIME_COST = {"attack": 5, "check": 10, "talk": 10, "travel": 240, "rest": 480, "search": 20, "look": 1,
-             "take": 1, "drop": 1, "use": 1, "quest": 15, "other": 10}
+             "take": 1, "drop": 1, "use": 1, "quest": 15, "buy": 5, "sell": 5, "other": 10}
+SELL_RATE = 0.5      # traders pay half the listed price
 KINDS = list(TIME_COST) + ["unclear"]
 
 ACTION_SCHEMA = {
@@ -48,10 +49,11 @@ kind:
  look = look around or examine the surroundings
  take = pick up an item   drop = put an item down   use = use or consume an item the player holds
  quest = ask for work, a job or a quest
+ buy = buy an item from the trader here   sell = sell an item the player holds to the trader here
  other = a harmless act that fits nothing else
  unclear = a fragment or bare noun with no clear intent, a question about the game, or anything you cannot turn into one action
-Examples: "sword" -> unclear | "north" -> travel, destination "north" | "i look around" -> look | "grab the knife" -> take, item "knife" | "ask the guard about the road" -> talk, target "guard" | "i punch the wolf" -> attack, target "wolf" | "i become a god" -> other, difficulty impossible
-target: the person or creature involved, copied from the PRESENT list when possible, else "none". item: the object involved, copied from ITEMS or INVENTORY when possible, else "none".
+Examples: "sword" -> unclear | "north" -> travel, destination "north" | "i look around" -> look | "grab the knife" -> take, item "knife" | "ask the guard about the road" -> talk, target "guard" | "i punch the wolf" -> attack, target "wolf" | "i buy a potion" -> buy, item "potion" | "i become a god" -> other, difficulty impossible
+target: the person or creature involved, copied from the PRESENT list when possible, else "none". item: the object involved, copied from ITEMS, the trader's wares or INVENTORY when possible, else "none".
 difficulty: how hard this is for THIS character. If they lack the powers or skills, use very_hard or impossible.
 Reply with JSON only.
 
@@ -163,6 +165,9 @@ def hint(state):
         out.append("Present: " + ", ".join(n["name"] for n in sc["npcs"]))
     if sc["exits"]:
         out.append("Exits: " + ", ".join(e["label"] for e in sc["exits"]))
+    shop = scene.shop_here(sc)
+    if shop:
+        out.append(f"For sale ({shop['name']}): " + ", ".join(f"{w['name']} {w['price']}" for w in shop["wares"]))
     out.append("Your inventory: " + (", ".join(i["name"] for i in state["player"]["inventory"]) or "nothing"))
     return out
 
@@ -189,9 +194,10 @@ def get_foe(save, state, npc, meta):
     return foe
 
 
-def drop_loot(save, rng, meta, foe_name, sc, R):
+def drop_loot(save, rng, meta, foe_name, sc, R, p):
     """Dice and the world's loot table decide what a defeated creature leaves on the ground.
-    Named canon characters never drop loot. Drops lie in the scene until the player takes them."""
+    Named canon characters never drop loot. Drops lie in the scene until the player takes them;
+    entries with "coins": [min, max] go straight into the player's purse."""
     table = meta.get("loot")
     if not table:
         return []
@@ -199,13 +205,19 @@ def drop_loot(save, rng, meta, foe_name, sc, R):
     if card and card["kind"] == "character":
         return []
     drops = [e for e in table if rng.random() < e.get("chance", 0)]
-    for d in drops:
+    coins = sum(rng.randint(*e["coins"]) for e in drops if "coins" in e)
+    items = [e for e in drops if "coins" not in e]
+    for d in items:
         sc["items"].append({"name": d["name"].lower(), "desc": d.get("desc", ""), "hidden": False})
-    if drops:
-        names = ", ".join(d["name"] for d in drops)
+    if items:
+        names = ", ".join(d["name"] for d in items)
         R.lines.append(f"[LOOT] {foe_name} leaves behind: {names}.")
         R.facts.append(f"{foe_name} left behind {names} at {sc['location']}.")
-    else:
+    if coins:
+        p["coins"] += coins
+        R.lines.append(f"[LOOT] {p['name']} takes {coins} coins from {foe_name} (purse: {p['coins']} coins).")
+        R.facts.append(f"{p['name']} took {coins} coins from {foe_name}.")
+    if not drops:
         R.lines.append(f"[LOOT] {foe_name} leaves nothing of value.")
     return drops
 
@@ -410,7 +422,7 @@ def resolve(save, state, action, rng, meta):
             R.facts.append(f"{name} defeated {foe['name']} at {state['location']}.")
             R.events.append((state["clock"], state["location"], f"{foe['name']} was killed by {name}."))
             award_xp(p, 20 * foe["level"], R.lines, meta)
-            drop_loot(save, rng, meta, foe["name"], sc, R)
+            drop_loot(save, rng, meta, foe["name"], sc, R, p)
             pl, done = tracker.progress(state, "kill", foe["name"])
             finish_quests(state, pl, done, R, meta)
         else:
@@ -449,6 +461,36 @@ def resolve(save, state, action, rng, meta):
         p["hp"] = p["max_hp"]
         R.lines.append(f"[REST] {minutes // 60} hours pass. HP fully restored.")
         R.facts.append(f"{name} rested at {state['location']}.")
+    elif kind in ("buy", "sell"):
+        shop = scene.shop_here(sc)
+        if not shop:
+            return refuse("No one here buys or sells goods.")
+        if kind == "buy":
+            ware = tracker.find(shop["wares"], item_q)
+            if not ware:
+                return refuse(f"No '{item_q}' is sold here. For sale: "
+                              + ", ".join(f"{w['name']} ({w['price']} coins)" for w in shop["wares"]) + ".")
+            if p["coins"] < ware["price"]:
+                return refuse(f"The {ware['name']} costs {ware['price']} coins and you have {p['coins']}.")
+            p["coins"] -= ware["price"]
+            tracker.add_item(p["inventory"], ware["name"], 1, ware["desc"], ware.get("effect"))
+            R.lines.append(f"[BUY] {name} buys the {ware['name']} from {shop['name']} for {ware['price']} coins. "
+                           f"Coins left: {p['coins']}.")
+            R.facts.append(f"{name} bought the {ware['name']} for {ware['price']} coins at {state['location']}.")
+        else:
+            it = tracker.find(p["inventory"], item_q)
+            if not it:
+                return refuse(f"You do not have '{item_q}'.")
+            # exact names only, so a plain "stone" never sells as a "magic stone"
+            ware = next((w for w in shop["wares"] if tracker.tokens(w["name"]) == tracker.tokens(it["name"])), None)
+            if not ware:
+                return refuse(f"No one here will buy the {it['name']}.")
+            price = max(1, int(ware["price"] * SELL_RATE))
+            tracker.remove_item(p["inventory"], it["name"])
+            p["coins"] += price
+            R.lines.append(f"[SELL] {name} sells the {it['name']} to {shop['name']} for {price} coins. "
+                           f"Coins now: {p['coins']}.")
+            R.facts.append(f"{name} sold the {it['name']} for {price} coins at {state['location']}.")
     elif kind == "quest":
         if not scene.can_offer_quest(meta, state):
             return refuse("No one here is offering work. Quests come from towns, guilds and the people in them.")
@@ -509,7 +551,8 @@ def build_prompt(save, state, meta, user_input, lines):
     p = state["player"]
     sections = [
         "WORLD STATE:\n" + "\n".join(filter(None, [
-            f"Player: {p['name']}, a {p['race']} (level {p['level']}), HP {p['hp']}/{p['max_hp']}, power {ui.power_text(meta, p)}.",
+            f"Player: {p['name']}, a {p['race']} (level {p['level']}), HP {p['hp']}/{p['max_hp']}, power {ui.power_text(meta, p)}"
+            + (f", {p['coins']} coins" if p.get("coins") else "") + ".",   # left out at 0 so the audit still catches conjured coins
             "Background: " + "; ".join(f"{k}: {v}" for k, v in p.get("origin", {}).items() if v and k != "location"),
             f"Time: {ui.fmt_clock(state['clock'])}.",
             ("Dead: " + ", ".join(state["dead"]) + ".") if state["dead"] else ""])),
