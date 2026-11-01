@@ -1,0 +1,645 @@
+"""The turn loop. The engine decides what happens; the LLM only describes it.
+
+    player text -> read it as ONE action (director model, JSON)
+                -> check it against the scene, inventory and quests (engine)
+                -> resolve with dice and update the state (engine)
+                -> narrate the binding result (narrator model), then audit the narration
+                -> save (engine)
+
+Anything the player attempts that the game state does not support is refused by the engine
+before the narrator is ever asked to write a word. That is what stops invented events."""
+import math
+import random
+import re
+
+import time
+
+import httpx
+
+from . import audit, config, debuglog, dice, llm, scene, tracker, ui, wiki, world
+
+OPENING = "[The story begins.]"
+TIME_COST = {"attack": 5, "check": 10, "talk": 10, "travel": 240, "rest": 480, "search": 20, "look": 1,
+             "take": 1, "drop": 1, "use": 1, "quest": 15, "other": 10}
+KINDS = list(TIME_COST) + ["unclear"]
+
+ACTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "kind": {"type": "string", "enum": KINDS},
+        "target": {"type": "string"},
+        "item": {"type": "string"},
+        "stat": {"type": "string", "enum": dice.STATS},
+        "difficulty": {"type": "string", "enum": list(dice.DC_TABLE)},
+        "destination": {"type": "string"},
+        "summary": {"type": "string"},
+    },
+    "required": ["kind", "target", "item", "stat", "difficulty", "destination", "summary"],
+}
+
+PARSER_PROMPT = """You turn a player's text into ONE action for a text RPG engine. The text is only an ATTEMPT.
+kind:
+ attack = try to harm a person or creature
+ check = a risky or uncertain act that is not combat (sneak, climb, persuade, use a power)
+ talk = speak with a person or creature
+ travel = go somewhere (one of the exits, or a named place)
+ rest = sleep or wait for hours
+ search = look carefully for hidden things
+ look = look around or examine the surroundings
+ take = pick up an item   drop = put an item down   use = use or consume an item the player holds
+ quest = ask for work, a job or a quest
+ other = a harmless act that fits nothing else
+ unclear = a fragment or bare noun with no clear intent, a question about the game, or anything you cannot turn into one action
+Examples: "sword" -> unclear | "north" -> travel, destination "north" | "i look around" -> look | "grab the knife" -> take, item "knife" | "ask the guard about the road" -> talk, target "guard" | "i punch the wolf" -> attack, target "wolf" | "i become a god" -> other, difficulty impossible
+target: the person or creature involved, copied from the PRESENT list when possible, else "none". item: the object involved, copied from ITEMS or INVENTORY when possible, else "none".
+difficulty: how hard this is for THIS character. If they lack the powers or skills, use very_hard or impossible.
+Reply with JSON only.
+
+CHARACTER: {sheet}
+{scene}
+INVENTORY: {inventory}"""
+
+NARRATOR_PROMPT = """You are the narrator of an anime text adventure. You describe; you never decide.
+RULES:
+- Second person, present tense, one or two short paragraphs.
+- The ENGINE RESULT is binding. Narrate exactly what it says and nothing more.
+- Describe ONLY things listed under SCENE, INVENTORY, CARDS and RECENT FACTS. Do not invent characters, creatures, objects, places, discoveries, rewards, quests, injuries, sounds that signal events, or arrivals.
+- Do not let time pass or move the story forward. No new scene, no cliffhanger, no sudden event.
+- If the engine result is only looking around or a refusal, describe what the character perceives from the SCENE facts. Nothing new happens.
+- Never mention items that are not listed. Never reveal anything hidden.
+- CARDS are background lore, not presence. Only people and creatures listed under SCENE are physically here.
+- Characters may speak only about facts in CARDS or SCENE. They never offer quests, items, rewards or training unless the engine result says so.
+- Never write the player's thoughts, decisions, feelings or extra actions. End on the moment right after the attempt.
+- Address the player character as "you". Never call them by name in the narration (other characters may say it aloud)."""
+
+QUEST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"}, "giver": {"type": "string"}, "summary": {"type": "string"},
+        "goal_type": {"type": "string", "enum": ["kill", "obtain", "talk"]},
+        "goal_target": {"type": "string"}, "reward_xp": {"type": "integer"},
+    },
+    "required": ["title", "giver", "summary", "goal_type", "goal_target", "reward_xp"],
+}
+QUEST_PROMPT = """Write one small job for a text adventure.
+The job is posted at: {place}. It sends the player to: {dest}.
+Destination description: {desc}
+World: {world}
+goal_type: kill (a hostile creature or bandit at the destination), obtain (an object to retrieve there) or talk (find and speak to a person there).
+goal_target: a generic unnamed noun phrase, never a proper name (for example "a bandit lookout", "a lost ledger", "a stranded merchant").
+giver: a generic unnamed person (for example "a guild clerk").
+summary: one or two sentences under 200 characters. reward_xp: a whole number from 10 to 60.
+Reply with JSON only."""
+
+
+class Result:
+    def __init__(self):
+        self.lines, self.events, self.facts, self.refused = [], [], [], False
+
+
+def looks_like_name(text, target):
+    m = re.search(re.escape(target), text, re.I)
+    return bool(m) and m.group(0)[:1].isupper()
+
+
+def award_xp(p, amount, lines, meta=None):
+    """Give XP and handle level-ups. In worlds with a `progression` setting, each level-up also
+    multiplies the player's power (EP) and the World Voice announces it."""
+    meta = meta or {}
+    growth = (meta.get("progression") or {}).get("power_growth_per_level")
+    pw = meta.get("power", {})
+    p["xp"] += amount
+    lines.append(f"[XP] +{amount} XP.")
+    while p["xp"] >= 100 * p["level"]:
+        p["xp"] -= 100 * p["level"]
+        p["level"] += 1
+        hp_gain = max(1, 5 + dice.mod(p["stats"]["con"]))
+        p["max_hp"] += hp_gain
+        p["hp"] += hp_gain
+        lines.append(f"[LEVEL UP] {p['name']} is now level {p['level']} (+{hp_gain} max HP).")
+        if growth and p.get("power"):
+            old_power, old_rank = p["power"], world.rank_of(meta, p["power"])
+            p["power"] = int(p["power"] * growth)
+            if pw.get("mode") == "log":
+                p["tier"] = world.tier_of(meta, p["power"])
+            unit = pw.get("unit_name") or pw.get("unit", "Power")
+            lines.append(f"[WORLD VOICE] {unit} increased from {old_power:,} to {p['power']:,}.")
+            new_rank = world.rank_of(meta, p["power"])
+            if new_rank and new_rank != old_rank:
+                lines.append(f"[WORLD VOICE] Rank increased to {new_rank}.")
+
+
+# ---------------------------------------------------------------- reading the player's text
+def parse_action(state, text):
+    p = state["player"]
+    sheet = (f"{p['name']}, {p['race']}, level {p['level']}, power tier {p['tier']}, "
+             f"skills: {', '.join(p['techniques']) or 'none'}")
+    msgs = [{"role": "system", "content": PARSER_PROMPT.format(
+                sheet=sheet, scene=scene.scene_text(state["scene"]).replace("Loose items:", "ITEMS:").replace(
+                    "People and creatures present:", "PRESENT:"),
+                inventory=", ".join(i["name"] for i in p["inventory"]) or "nothing")},
+            {"role": "user", "content": text}]
+    a = llm.json_chat(msgs, ACTION_SCHEMA) or {"kind": "unclear"}
+    for k, d in (("target", "none"), ("item", "none"), ("destination", ""), ("summary", text)):
+        a[k] = a.get(k) or d
+    if a.get("kind") not in KINDS:
+        a["kind"] = "unclear"
+    if a.get("difficulty") not in dice.DC_TABLE:
+        a["difficulty"] = "medium"
+    if a.get("stat") not in dice.STATS:
+        a["stat"] = "str"
+    a["raw"] = text
+    return a
+
+
+def hint(state):
+    sc = state["scene"]
+    out = ["[ENGINE] I could not turn that into one action, so nothing happened and no time passed.",
+           "Try a full action: look around, search, take <item>, talk to <person>, attack <creature>, go <exit>, use <item>."]
+    vis = scene.visible_items(sc)
+    if vis:
+        out.append("Items you can see: " + ", ".join(i["name"] for i in vis))
+    if sc["npcs"]:
+        out.append("Present: " + ", ".join(n["name"] for n in sc["npcs"]))
+    if sc["exits"]:
+        out.append("Exits: " + ", ".join(e["label"] for e in sc["exits"]))
+    out.append("Your inventory: " + (", ".join(i["name"] for i in state["player"]["inventory"]) or "nothing"))
+    return out
+
+
+# ---------------------------------------------------------------- foes
+def get_foe(save, state, npc, meta):
+    """Combat stats for a creature that is present in the scene."""
+    p = state["player"]
+    power = npc.get("power")
+    card = save.index().find(npc["name"])
+    if not power and card and card.get("stats"):
+        s = card["stats"]
+        if card["kind"] == "character" and s.get("power"):
+            power = s["power"]
+        elif card["kind"] == "race" and s.get("ev_range"):
+            power = int(math.sqrt(s["ev_range"][0] * s["ev_range"][1]))
+    if not power:
+        power = max(100, int(p["power"] * 0.6))
+    tier = world.tier_of(meta, power) if meta.get("power", {}).get("mode") == "log" else p["tier"]
+    foe = {"name": npc["name"], "level": tier + 1, "tier": tier, "power": power,
+           "max_hp": 14 + 3 * tier, "ac": 12 + tier // 4,
+           "stats": {k: 10 + tier // 2 for k in dice.STATS}}
+    foe["hp"] = state["foes"].get(foe["name"], foe["max_hp"])
+    return foe
+
+
+def drop_loot(save, rng, meta, foe_name, sc, R):
+    """Dice and the world's loot table decide what a defeated creature leaves on the ground.
+    Named canon characters never drop loot. Drops lie in the scene until the player takes them."""
+    table = meta.get("loot")
+    if not table:
+        return []
+    card = save.index().find(foe_name)
+    if card and card["kind"] == "character":
+        return []
+    drops = [e for e in table if rng.random() < e.get("chance", 0)]
+    for d in drops:
+        sc["items"].append({"name": d["name"].lower(), "desc": d.get("desc", ""), "hidden": False})
+    if drops:
+        names = ", ".join(d["name"] for d in drops)
+        R.lines.append(f"[LOOT] {foe_name} leaves behind: {names}.")
+        R.facts.append(f"{foe_name} left behind {names} at {sc['location']}.")
+    else:
+        R.lines.append(f"[LOOT] {foe_name} leaves nothing of value.")
+    return drops
+
+
+def absence_events(rng, state, meta, loc, arrive, R):
+    """The world moves on without you. On arrival at a place you have been before, roll one chance per
+    day you were away, using the world's event table. Returns the events that happened."""
+    we = meta.get("world_events")
+    pl = tracker.place(state, loc)
+    if not we or pl["last_visit"] is None:
+        return []
+    days = max(0, (arrive - pl["last_visit"]) // 1440)
+    events = []
+    for day in range(days):
+        if len(events) >= we.get("max_per_absence", 2):
+            break
+        if rng.random() < we.get("per_day_chance", 0.04):
+            e = rng.choice(we["table"])
+            ago = max(1, days - day)
+            events.append(e)
+            for scar in e.get("scars", []):
+                if scar not in pl["scars"]:
+                    pl["scars"].append(scar)
+            if e.get("mood"):
+                pl["mood"], pl["mood_since"] = e["mood"], arrive
+            R.lines.append(f"[WORLD] While you were away: {loc} {e['text']} (about {ago} day{'s' if ago != 1 else ''} ago).")
+            R.facts.append(f"While {state['player']['name']} was away, {loc} {e['text']}.")
+            e = dict(e, ago=ago)
+            events[-1] = e
+    return events
+
+
+def hostile_present(state):
+    return [n for n in state["scene"]["npcs"] if n["hostile"]]
+
+
+def new_scene(save, state, meta, rng, location, events=()):
+    seeds = [s for s in state["seeds"] if s["location"].lower() == location.lower()]
+    state["seeds"] = [s for s in state["seeds"] if s not in seeds]
+    sc = scene.build(save, state, meta, rng, location, seeds)
+    pl = tracker.place(state, location)
+    for scar in pl["scars"]:                         # damage from earlier events stays visible
+        if scar not in sc["features"]:
+            sc["features"].append(scar)
+    if pl.get("mood") and state["clock"] - pl.get("mood_since", state["clock"]) <= 7 * 1440:
+        sc["mood"] = pl["mood"]
+    if events:
+        sc["changes"] = [f"{e['text']} (about {e['ago']} day{'s' if e['ago'] != 1 else ''} ago)" for e in events]
+        for e in events:                             # some people left because of what happened
+            chance = e.get("npc_leave_chance", 0)
+            sc["npcs"] = [n for n in sc["npcs"] if n["hostile"] or rng.random() >= chance]
+    for n in sc["npcs"]:
+        n["fresh"] = True          # no free attack on the turn you arrive
+    state["scene"] = sc
+    return sc
+
+
+def maybe_encounter(rng, state, meta, minutes, R):
+    """Dice decide whether something shows up while time passes. The narrator never decides this."""
+    enc = meta.get("encounters")
+    if not enc or minutes < 20 or hostile_present(state):
+        return
+    chance = min(enc.get("cap", 0.4), 1 - (1 - enc.get("per_hour", 0.05)) ** (minutes / 60))
+    if rng.random() >= chance:
+        return
+    e = rng.choice(enc["table"])
+    power = max(100, int(state["player"]["power"] * e.get("power_mult", 1.0)))
+    state["scene"]["npcs"].append({"name": e["name"], "desc": e.get("desc", ""), "hostile": e["hostile"],
+                                   "power": power, "fresh": True})
+    R.lines.append(f"[ENCOUNTER] {e['name']} arrives" + (" and is hostile." if e["hostile"] else "."))
+    R.facts.append(f"{e['name']} arrived at {state['location']}" + (" (hostile)." if e["hostile"] else "."))
+
+
+# ---------------------------------------------------------------- quests
+def make_quest(save, state, meta, rng):
+    index = save.index()
+    here = state["location"].lower()
+    places = [c for c in index.cards if c["kind"] == "location" and c["chargen"] and c["name"].lower() != here
+              and not c["name"].rstrip().endswith("..") and c["name"].lower() != "wild"]
+    if not places:
+        return None
+    dest = rng.choice(places)
+    msgs = [{"role": "system", "content": QUEST_PROMPT.format(
+                place=state["location"], dest=dest["name"], desc=dest["text"][:500], world=meta["title"])},
+            {"role": "user", "content": "Write the job."}]
+    raw = llm.json_chat(msgs, QUEST_SCHEMA, temperature=0.5)
+    if not raw or not raw.get("goal_target"):
+        return None
+    clean = lambda s: s if not scene.PROPER.search(s.replace("A ", "").replace("An ", "")) or index.find(s) else s.lower()
+    goal_type, target = raw["goal_type"], clean(raw["goal_target"].strip())
+    verb = {"kill": "Defeat", "obtain": "Obtain", "talk": "Speak with"}[goal_type]
+    reward = max(10, min(int(raw.get("reward_xp") or 20), 50 * state["player"]["level"]))
+    q = tracker.new_quest(
+        state, raw["title"][:60], clean(raw["giver"].strip())[:40], raw["summary"][:240],
+        [{"text": f"Travel to {dest['name']}", "type": "reach", "target": dest["name"]},
+         {"text": f"{verb} {target}", "type": goal_type, "target": target}], reward, dest["name"])
+    if goal_type == "obtain":
+        state["seeds"].append({"location": dest["name"], "kind": "item", "name": target, "quest": q["id"]})
+    else:
+        power = max(100, int(state["player"]["power"] * 0.8))
+        state["seeds"].append({"location": dest["name"], "kind": "npc", "name": target, "hostile": goal_type == "kill",
+                               "power": power, "quest": q["id"]})
+    return q
+
+
+def finish_quests(state, progress_lines, completed, R, meta=None):
+    R.lines += progress_lines
+    for q in completed:
+        award_xp(state["player"], q["reward_xp"], R.lines, meta)
+        R.facts.append(f"Quest completed: {q['title']}.")
+
+
+# ---------------------------------------------------------------- resolving an action
+def resolve(save, state, action, rng, meta):
+    """Apply the action to the state using dice. Returns a Result. Nothing the state does not
+    support is allowed to happen: unsupported actions are refused, no time passes, no narration is written."""
+    R = Result()
+    p, sc = state["player"], state["scene"]
+    kind = action["kind"]
+    minutes = TIME_COST.get(kind, 10)
+    name = p["name"]
+
+    def refuse(msg):
+        R.lines, R.refused = ["[ENGINE] " + msg], True
+        return R
+
+    item_q = action["item"] if action["item"].lower() != "none" else action["target"]
+    target_q = action["target"] if action["target"].lower() != "none" else action["item"]
+
+    if kind == "look":
+        R.lines.append("[LOOK] The character takes in their surroundings.")
+    elif kind == "search":
+        hidden = [i for i in sc["items"] if i["hidden"]]
+        if not hidden:
+            R.lines.append("[SEARCH] The character searches carefully and finds nothing more of note.")
+        else:
+            r = dice.check(rng, p, "wis" if action["stat"] not in ("int", "wis") else action["stat"],
+                           meta.get("search_difficulty", "medium"))
+            R.lines.append("[SEARCH] " + r["line"])
+            if r["success"]:
+                for i in hidden:
+                    i["hidden"] = False
+                names = ", ".join(i["name"] for i in hidden)
+                R.lines.append(f"[RESULT] Found: {names}.")
+                R.facts.append(f"{name} searched {state['location']} and found: {names}.")
+            else:
+                R.lines.append("[RESULT] Nothing is found.")
+    elif kind == "take":
+        it = tracker.find(scene.visible_items(sc), item_q)
+        if not it:
+            if tracker.find(p["inventory"], item_q):
+                return refuse("You already have that.")
+            return refuse(f"There is no '{item_q}' here to take.")
+        sc["items"].remove(it)
+        tracker.add_item(p["inventory"], it["name"], 1, it["desc"])
+        R.lines.append(f"[TAKE] {name} picks up the {it['name']}. It is now in the inventory.")
+        R.facts.append(f"{name} took the {it['name']}.")
+        pl, done = tracker.progress(state, "obtain", it["name"])
+        finish_quests(state, pl, done, R, meta)
+    elif kind == "drop":
+        it = tracker.find(p["inventory"], item_q)
+        if not it:
+            return refuse(f"You do not have '{item_q}'.")
+        tracker.remove_item(p["inventory"], it["name"])
+        sc["items"].append({"name": it["name"], "desc": it.get("desc", ""), "hidden": False})
+        R.lines.append(f"[DROP] {name} puts down the {it['name']}.")
+        R.facts.append(f"{name} dropped the {it['name']} at {state['location']}.")
+    elif kind == "use":
+        it = tracker.find(p["inventory"], item_q)
+        if not it:
+            return refuse(f"You do not have '{item_q}'.")
+        heal = (it.get("effect") or {}).get("heal")
+        if heal:
+            p["hp"] = min(p["max_hp"], p["hp"] + heal)
+            tracker.remove_item(p["inventory"], it["name"])
+            R.lines.append(f"[USE] {name} uses the {it['name']}. HP is now {p['hp']}/{p['max_hp']}.")
+        else:
+            R.lines.append(f"[USE] {name} uses the {it['name']}. It has no special mechanical effect.")
+    elif kind == "talk":
+        npc = tracker.find(sc["npcs"], target_q)
+        if not npc:
+            return refuse(f"There is no '{target_q}' here to talk to.")
+        R.lines.append(f"[TALK] {name} speaks with {npc['name']}.")
+        R.facts.append(f"{name} spoke with {npc['name']}.")
+        pl, done = tracker.progress(state, "talk", npc["name"])
+        finish_quests(state, pl, done, R, meta)
+    elif kind == "attack":
+        npc = tracker.find(sc["npcs"], target_q)
+        if not npc:
+            return refuse(f"There is no '{target_q}' here to attack.")
+        foe = get_foe(save, state, npc, meta)
+        r = dice.attack(rng, p, foe)
+        R.lines.append("[ATTACK] " + r["line"])
+        if r["hit"]:
+            foe["hp"] -= r["damage"]
+        npc["hostile"] = True
+        if foe["hp"] <= 0:
+            foe["hp"] = 0
+            sc["npcs"].remove(npc)
+            state["dead"].append(foe["name"])
+            R.lines.append(f"[RESULT] {foe['name']} is DEFEATED.")
+            R.facts.append(f"{name} defeated {foe['name']} at {state['location']}.")
+            R.events.append((state["clock"], state["location"], f"{foe['name']} was killed by {name}."))
+            award_xp(p, 20 * foe["level"], R.lines, meta)
+            drop_loot(save, rng, meta, foe["name"], sc, R)
+            pl, done = tracker.progress(state, "kill", foe["name"])
+            finish_quests(state, pl, done, R, meta)
+        else:
+            R.lines.append(f"[RESULT] {foe['name']} HP {foe['hp']}/{foe['max_hp']}.")
+            c = dice.attack(rng, foe, p)
+            R.lines.append("[COUNTER] " + c["line"])
+            if c["hit"]:
+                p["hp"] -= c["damage"]
+            R.lines.append(f"[RESULT] {name} HP {max(p['hp'], 0)}/{p['max_hp']}.")
+        state["foes"][foe["name"]] = foe["hp"]
+    elif kind == "travel":
+        dest = action["destination"] if action["destination"] else target_q
+        ex = scene.match_exit(sc, dest)
+        card = None if ex else save.index().find(dest)
+        if card and card["kind"] != "location":
+            card = None
+        if not ex and not card and config.ONLINE_LOOKUP and dest and looks_like_name(action["raw"], dest):
+            found = wiki.research(save, dest, interactive=False)
+            card = found if found and found["kind"] == "location" else None
+        if not ex and not card:
+            exits = ", ".join(e["label"] for e in sc["exits"]) or "none"
+            return refuse(f"You do not know a way to '{dest}' from here. Exits: {exits}. You can also name a known place.")
+        new_loc = ex["leads_to"] if ex else card["name"]
+        minutes = 30 if ex else TIME_COST["travel"]
+        tracker.place(state, state["location"])["last_visit"] = state["clock"]      # you leave now
+        state["location"] = new_loc
+        events = absence_events(rng, state, meta, new_loc, state["clock"] + minutes, R)
+        new_scene(save, state, meta, rng, new_loc, events)
+        R.lines.append(f"[TRAVEL] {name} goes to {new_loc} ({minutes // 60}h {minutes % 60:02d}m).")
+        R.facts.append(f"{name} traveled to {new_loc}.")
+        pl, done = tracker.progress(state, "reach", new_loc)
+        finish_quests(state, pl, done, R, meta)
+    elif kind == "rest":
+        if hostile_present(state):
+            return refuse("You cannot rest while something hostile is here.")
+        p["hp"] = p["max_hp"]
+        R.lines.append(f"[REST] {minutes // 60} hours pass. HP fully restored.")
+        R.facts.append(f"{name} rested at {state['location']}.")
+    elif kind == "quest":
+        if not scene.can_offer_quest(meta, state):
+            return refuse("No one here is offering work. Quests come from towns, guilds and the people in them.")
+        if len(tracker.active(state)) >= config.MAX_ACTIVE_QUESTS:
+            return refuse(f"You already have {config.MAX_ACTIVE_QUESTS} active quests. Finish one first.")
+        q = make_quest(save, state, meta, rng)
+        if not q:
+            return refuse("There is no work available right now.")
+        R.lines.append(f"[QUEST] New quest: '{q['title']}' from {q['giver']}: {q['summary']} Go to {q['location']}.")
+        R.facts.append(f"{name} accepted the quest '{q['title']}' from {q['giver']}.")
+    else:  # check, other
+        if kind == "check" or action["difficulty"] in ("very_hard", "impossible"):
+            r = dice.check(rng, p, action["stat"], action["difficulty"])
+            R.lines.append("[CHECK] " + r["line"])
+        else:
+            R.lines.append("[ACTION] A simple, harmless act. It succeeds and nothing else changes.")
+
+    state["clock"] += minutes
+    if kind in ("travel", "rest", "search"):
+        maybe_encounter(rng, state, meta, minutes, R)
+    # hostile creatures that were already here act against a player who is doing something else
+    if kind != "attack" and not R.refused:
+        for npc in hostile_present(state):
+            if npc.get("fresh"):
+                continue
+            foe = get_foe(save, state, npc, meta)
+            c = dice.attack(rng, foe, p)
+            R.lines.append("[THREAT] " + c["line"])
+            if c["hit"]:
+                p["hp"] -= c["damage"]
+    for n in state["scene"]["npcs"]:
+        n.pop("fresh", None)
+    if p["hp"] <= 0:
+        p["hp"] = 0
+        state["game_over"] = True
+        R.lines.append(f"[RESULT] {name} has FALLEN.")
+        R.events.append((state["clock"], state["location"], f"{name} fell at {state['location']}."))
+    for f in R.facts:
+        tracker.add_fact(state, f)
+    return R
+
+
+# ---------------------------------------------------------------- narrating
+def build_prompt(save, state, meta, user_input, lines):
+    recent = save.recent(config.RECENT_TURNS)
+    last_text = recent[-1]["narration"] if recent else ""
+    index = save.index()
+    pins = list(state.get("pins", [])) if save.turn_count() < 4 else []
+    here = index.find(state["location"])
+    if here and here["kind"] == "location":
+        pins.append(here["id"])                      # so people can talk about who rules this place
+    for npc in state["scene"]["npcs"]:               # and everyone present speaks in character
+        c = index.find(npc["name"])
+        if c and c["kind"] in ("character", "race"):
+            pins.append(c["id"])
+    cards = index.select(user_input, last_text, pins)
+    notes = "\n".join("- " + n for n in meta.get("narrator_notes", []))
+    p = state["player"]
+    sections = [
+        "WORLD STATE:\n" + "\n".join(filter(None, [
+            f"Player: {p['name']}, a {p['race']} (level {p['level']}), HP {p['hp']}/{p['max_hp']}, power {ui.power_text(meta, p)}.",
+            "Background: " + "; ".join(f"{k}: {v}" for k, v in p.get("origin", {}).items() if v and k != "location"),
+            f"Time: {ui.fmt_clock(state['clock'])}.",
+            ("Dead: " + ", ".join(state["dead"]) + ".") if state["dead"] else ""])),
+        "SCENE (the only things that exist here):\n" + scene.scene_text(state["scene"]),
+        "INVENTORY:\n" + tracker.inventory_text(p["inventory"]),
+        "ACTIVE QUESTS:\n" + tracker.quests_text(state),
+        "STORY SO FAR (older facts, condensed):\n" + (tracker.story_digest(state, config.JOURNAL_FACTS, config.STORY_DIGEST_CHARS) or "(nothing older)"),
+        "RECENT FACTS (authoritative, written by the game):\n" + tracker.facts_text(state, config.JOURNAL_FACTS),
+        "CARDS (background lore only; people named here are NOT present unless SCENE lists them):\n" + (cards or "(none)"),
+    ]
+    facts = "\n\n".join(sections)
+    style = ("STYLE REFERENCE ONLY (do not continue events from it; the facts above are what happened):\n"
+             + "\n".join(t["narration"] for t in recent)) if recent else ""
+    user = (facts + "\n\n" + style + f"\n\nPLAYER ATTEMPT: {user_input}\n\nENGINE RESULT (binding):\n"
+            + ("\n".join(lines) or "(no mechanical event)") + "\n\nNarrate only this result, in the allowed style."
+            + (" This is the opening: describe the starting surroundings using only the SCENE facts." if user_input == OPENING else ""))
+    system = NARRATOR_PROMPT + ("\n\nWORLD NOTES:\n" + notes if notes else "")
+    known = audit.known_words(
+        facts, user_input, "\n".join(lines),
+        " ".join(c["name"] + " " + " ".join(c["keywords"]) for c in index.cards))
+    vocab = audit.known_words(facts, user_input, "\n".join(lines))
+    audit_facts = facts + "\n\nENGINE RESULT:\n" + "\n".join(lines) + "\n\nPLAYER TEXT: " + user_input
+    return system, user, audit_facts, known, vocab
+
+
+def plain_narration(state, lines):
+    out = [re.sub(r"^\[[A-Z ]+\]\s*", "", l) for l in lines if "d20(" not in l]
+    if any(l.startswith("[LOOK]") or l.startswith("[SCENE]") for l in lines):
+        out.append(state["scene"]["summary"])
+    return " ".join(out)
+
+
+def narrate(save, state, meta, user_input, lines, trace=None):
+    """Returns (narration, removed_count, rejected). A draft that breaks the rules is rewritten up to
+    AUDIT_RETRIES times. If it still breaks them, the bad sentences are deleted and the rest is kept.
+    Only if almost nothing is left does the game fall back to plain engine text. Style problems
+    (talking about the player in the third person) ask for a rewrite but never delete anything."""
+    system, user, facts, known, vocab = build_prompt(save, state, meta, user_input, lines)
+    name = state["player"]["name"]
+    problems, draft = [], ""
+    for _ in range(config.AUDIT_RETRIES + 1):
+        u = user if not problems else (user + "\n\nYOUR LAST DRAFT BROKE THE RULES: "
+                                       + "; ".join(p for _, p in problems[:4])
+                                       + ". Rewrite it using only the facts above, and nothing new.")
+        draft = llm.generate([{"role": "system", "content": system}, {"role": "user", "content": u}])
+        problems = audit.check(draft, facts, known, vocab) + audit.style_problems(draft, name)
+        if trace is not None:
+            trace.append({"draft": draft, "problems": [p for _, p in problems]})
+        if not problems:
+            return draft, 0, False
+    hard = [x for x in problems if x[0] != -2]
+    if not hard:
+        return draft, 0, False                    # only the style problem is left: keep the draft
+    cleaned = audit.scrub(draft, hard)
+    judged = any(i == -1 for i, _ in hard)        # the judge layer flagged something it cannot point to
+    if len(cleaned) >= 30 and not judged:
+        return cleaned, len({i for i, _ in hard if i >= 0}), False
+    return plain_narration(state, lines), 0, True
+
+
+def run_turn(save, text, R, state, rec=None):
+    """Print, narrate, and save one turn. Nothing is saved if narration fails."""
+    meta = save.meta()
+    ui.status_bar(state, meta)
+    trace, removed, rejected = [], 0, False
+    t0 = time.time()
+    try:
+        if config.AUDIT == "off":
+            system, user, _, _, _ = build_prompt(save, state, meta, text, R.lines)
+            parts = []
+            for piece in llm.stream_chat([{"role": "system", "content": system}, {"role": "user", "content": user}]):
+                parts.append(piece)
+                ui.out(piece)
+            narration = "".join(parts).strip()
+            ui.out("\n")
+            trace.append({"draft": narration, "problems": []})
+        else:
+            ui.out("Narrating...")
+            narration, removed, rejected = narrate(save, state, meta, text, R.lines, trace)
+            ui.out("\x1b[2K\r" + narration + "\n")
+            if removed:
+                print(f"[audit] removed {removed} sentence(s) that invented names, objects or events.")
+            if rejected:
+                print("[audit] the narrator kept breaking the rules, so this is plain engine text. Try /retry.")
+    except KeyboardInterrupt:
+        print("\n[interrupted, turn not saved]")
+        return False
+    except httpx.HTTPError as e:
+        print(f"\n[model error: {e}. Turn not saved]")
+        return False
+    ui.engine_block(R.lines)
+    save.add_turn(text, "\n".join(R.lines), narration, state, R.events)
+    if rec is not None:
+        debuglog.record({**rec, "outcome": "narrated", "engine_lines": R.lines, "attempts": trace,
+                         "narration": narration, "removed": removed, "plain_text": rejected,
+                         "narrate_seconds": round(time.time() - t0, 2)})
+    return True
+
+
+def take_turn(save, text):
+    state = tracker.ensure_state(save.state())
+    meta = save.meta()
+    if state["game_over"]:
+        print("Your character has fallen. Use /undo to rewind.")
+        return False
+    rng = random.Random()
+    if state["scene"] is None:   # a save from an older version: build the scene now
+        new_scene(save, state, meta, rng, state["location"])
+    t0 = time.time()
+    action = parse_action(state, text)
+    rec = {"player_text": text, "action": action, "parse_seconds": round(time.time() - t0, 2)}
+    if action["kind"] == "unclear":
+        lines = hint(state)
+        ui.engine_block(lines)
+        debuglog.record({**rec, "outcome": "unclear", "engine_lines": lines, "attempts": []})
+        return True
+    R = resolve(save, state, action, rng, meta)
+    if R.refused:
+        ui.engine_block(R.lines)
+        debuglog.record({**rec, "outcome": "refused", "engine_lines": R.lines, "attempts": []})
+        return True
+    return run_turn(save, text, R, state, rec)
+
+
+def begin(save):
+    state = tracker.ensure_state(save.state())
+    meta = save.meta()
+    tracker.place(state, state["location"])
+    new_scene(save, state, meta, random.Random(), state["location"])
+    tracker.add_fact(state, f"{state['player']['name']} begins the story at {state['location']}.")
+    R = Result()
+    R.lines = ["[SCENE] " + save.get_kv("intro")]
+    return run_turn(save, OPENING, R, state, {"player_text": OPENING, "action": {"kind": "opening"}, "parse_seconds": 0})

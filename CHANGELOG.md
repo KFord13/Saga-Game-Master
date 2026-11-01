@@ -1,0 +1,31 @@
+# Changelog
+
+## 0.5.0
+Game
+- Loot: defeated generic creatures drop items from the world's loot table (dice decide). Drops lie
+  on the ground until you take them. Named canon characters never drop loot.
+- EP growth: every level-up multiplies your Existence Value (world.json `progression`), and the
+  World Voice announces the increase and any new rank.
+- The world moves on: places remember when you left. Coming back after days, the engine rolls the
+  world's event table once per day you were away (world.json `world_events`). Scars, mood and
+  people who left show up in the scene and the narration.
+- Memory: 20 recent facts in full plus a condensed day-by-day digest of everything older, all
+  engine-written. Context raised to 12,288 tokens (scripts/ollama-tune.sh keeps it on the GPU).
+- The narrator says "you". Third-person drafts are rewritten, never deleted.
+- Debug log (SGM_DEBUG=1) and /debug: every draft, every audit problem, every timing.
+- Model calls stop the moment a JSON answer is complete (no more 3-minute runaway generations),
+  have token and time caps, and report live progress.
+- Fixed: places that share a name with a faction (Beast Kingdom Eurazania) can be traveled to.
+
+App
+- Autocomplete: `/` lists commands; while typing an action it suggests what is possible right
+  now (items you can see, people present, exits, things you carry). Tab completes, arrows choose.
+- Live loading line: what the model is doing, elapsed time, a token progress bar and tokens/s.
+  "Reading the story so far" means the model is still taking in the context.
+- Dice roll on screen, then the story types itself out (Esc shows it all at once).
+- Boot screen, gradient logo, HP bar, turn dividers, quest counter, no scrollbar,
+  footer with the model, context size and the speed of the last call.
+
+Tools
+- `sgm migrate OLD_DIR` brings your card fixes, wiki downloads and settings to a new version.
+- Installer uses Omarchy's way of opening terminal apps when available.

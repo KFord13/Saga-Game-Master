@@ -1,0 +1,255 @@
+{
+  "id": "tensura",
+  "title": "That Time I Got Reincarnated as a Slime (Tensura)",
+  "wiki": {
+    "base": "https://tensura.fandom.com"
+  },
+  "canon_cutoff": "latest canon (all published events); edit this to the story point your world starts at",
+  "start_hour": 8,
+  "power": {
+    "mode": "log",
+    "unit": "EP",
+    "base": 3,
+    "offset": 5,
+    "min_start": 500,
+    "ranks": [
+      [
+        0,
+        "F"
+      ],
+      [
+        1000,
+        "E"
+      ],
+      [
+        3000,
+        "D"
+      ],
+      [
+        6000,
+        "C"
+      ],
+      [
+        8000,
+        "B"
+      ],
+      [
+        9000,
+        "B+"
+      ],
+      [
+        10000,
+        "A-"
+      ],
+      [
+        100000,
+        "A"
+      ],
+      [
+        400000,
+        "S"
+      ],
+      [
+        800000,
+        "Special-S"
+      ],
+      [
+        100000000,
+        "Genesis"
+      ]
+    ],
+    "unit_name": "Existence Value"
+  },
+  "narrator_notes": [
+    "The World Voice is an announcement system only the player can hear. It announces the player's race, class and starting Existence Value (EP) at the start, and announces evolutions, new skills and EP increases when the engine reports them.",
+    "Race and class are separate. A Demon whose class is Otherworlder is a Demon by race. Never mix them up.",
+    "Existence Value (EP) measures overall power. Never state or change the player's EP unless the ENGINE RESULT says so.",
+    "Quests, items and new arrivals come only from the engine. If the ENGINE RESULT does not mention one, it does not exist.",
+    "Changes since the last visit are real and must be shown in the scene."
+  ],
+  "chargen": [
+    {
+      "key": "race",
+      "label": "Pick a race",
+      "type": "race"
+    },
+    {
+      "key": "class",
+      "label": "Pick a class",
+      "type": "class"
+    },
+    {
+      "key": "age",
+      "label": "Pick an age",
+      "type": "age"
+    },
+    {
+      "key": "location",
+      "label": "Pick a starting location",
+      "type": "location"
+    },
+    {
+      "key": "faction",
+      "label": "Pick an affiliation",
+      "type": "faction"
+    },
+    {
+      "key": "skill",
+      "label": "Pick a starting skill",
+      "type": "skill",
+      "optional": true,
+      "search": true
+    }
+  ],
+  "search_difficulty": "medium",
+  "quest_hubs": [
+    "guild",
+    "city",
+    "town",
+    "village",
+    "capital",
+    "tavern",
+    "market",
+    "kingdom",
+    "palace",
+    "academy"
+  ],
+  "starting_kits": {
+    "merchant": [
+      {
+        "name": "coin pouch",
+        "desc": "a small pouch of coins"
+      }
+    ],
+    "swordsmen": [
+      {
+        "name": "iron sword",
+        "desc": "a plain, serviceable sword"
+      }
+    ],
+    "assassin": [
+      {
+        "name": "dagger",
+        "desc": "a slim dagger"
+      }
+    ],
+    "the shadow blade": [
+      {
+        "name": "dagger",
+        "desc": "a slim dagger"
+      }
+    ],
+    "priest": [
+      {
+        "name": "holy symbol",
+        "desc": "a small holy symbol"
+      }
+    ],
+    "royalty": [
+      {
+        "name": "signet ring",
+        "desc": "a ring bearing a family crest"
+      }
+    ]
+  },
+  "encounters": {
+    "per_hour": 0.05,
+    "cap": 0.4,
+    "table": [
+      {
+        "name": "a lone wild beast",
+        "hostile": true,
+        "power_mult": 0.6,
+        "desc": "a hungry animal"
+      },
+      {
+        "name": "a pack of scavengers",
+        "hostile": true,
+        "power_mult": 0.9,
+        "desc": "a group looking for easy prey"
+      },
+      {
+        "name": "a dangerous predator",
+        "hostile": true,
+        "power_mult": 2.5,
+        "desc": "a much stronger hunter"
+      },
+      {
+        "name": "a traveling merchant",
+        "hostile": false,
+        "power_mult": 0.5,
+        "desc": "a trader on the road"
+      },
+      {
+        "name": "a wandering adventurer",
+        "hostile": false,
+        "power_mult": 1.2,
+        "desc": "a lone adventurer"
+      }
+    ]
+  },
+  "loot": [
+    {
+      "name": "copper coins",
+      "desc": "a few dull copper coins",
+      "chance": 0.5
+    },
+    {
+      "name": "monster hide",
+      "desc": "a rough piece of hide",
+      "chance": 0.35
+    },
+    {
+      "name": "fang",
+      "desc": "a sharp fang",
+      "chance": 0.25
+    },
+    {
+      "name": "magic stone",
+      "desc": "a small crystal holding a trace of magicules",
+      "chance": 0.15
+    }
+  ],
+  "progression": {
+    "power_growth_per_level": 1.2
+  },
+  "world_events": {
+    "per_day_chance": 0.04,
+    "max_per_absence": 2,
+    "table": [
+      {
+        "text": "was attacked by monsters",
+        "scars": [
+          "scorched walls",
+          "broken market stalls"
+        ],
+        "mood": "fearful and grieving",
+        "npc_leave_chance": 0.3
+      },
+      {
+        "text": "had a fire that swept through several streets",
+        "scars": [
+          "burned-out buildings"
+        ],
+        "mood": "tired and rebuilding",
+        "npc_leave_chance": 0.15
+      },
+      {
+        "text": "held a festival",
+        "scars": [
+          "leftover festival banners"
+        ],
+        "mood": "cheerful",
+        "npc_leave_chance": 0.0
+      },
+      {
+        "text": "went through a sickness scare",
+        "scars": [
+          "shuttered shops"
+        ],
+        "mood": "wary of strangers",
+        "npc_leave_chance": 0.2
+      }
+    ]
+  }
+}

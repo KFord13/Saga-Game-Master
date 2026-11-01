@@ -1,0 +1,694 @@
+"""SGM as a full-screen terminal app (built with Textual).
+
+The game itself runs unchanged in a background thread and thinks it is talking to an ordinary
+terminal. This module catches what it prints and what it asks for, and shows it properly:
+a status bar, a story that wraps and re-wraps on resize, autocomplete for commands and for the
+actions possible right now, a live loading line that proves the model is working, dice that roll
+on screen, and story text that types itself out."""
+import collections
+import contextlib
+import queue
+import random
+import re
+import sys
+import threading
+import time
+import traceback
+
+from rich.text import Text
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, VerticalScroll
+from textual.widgets import Input, Static
+
+from . import config, ui, world
+
+ACCENT, VIOLET, BLUE, GREEN, YELLOW, RED, CYAN = "#d97757", "#c678dd", "#61afef", "#98c379", "#e5c07b", "#e06c75", "#56b6c2"
+DIM, FAINT, BAR_BG = "#8a8a8a", "#5c5c5c", "#262626"
+TAG_COLORS = {
+    "ATTACK": RED, "COUNTER": RED, "THREAT": RED, "ENCOUNTER": YELLOW, "CHECK": YELLOW, "SEARCH": YELLOW,
+    "RESULT": "#abb2bf", "LOOT": GREEN, "TAKE": GREEN, "DROP": GREEN, "USE": GREEN, "XP": GREEN, "LEVEL UP": GREEN,
+    "TRAVEL": BLUE, "REST": BLUE, "TALK": BLUE, "LOOK": BLUE, "SCENE": BLUE, "ACTION": BLUE,
+    "QUEST": CYAN, "QUEST COMPLETE": CYAN, "WORLD VOICE": VIOLET, "WORLD": VIOLET, "ENGINE": YELLOW,
+}
+FLAVOR = {
+    "Loading the model": "Waking the model", "Reading your action": "Interpreting your intent",
+    "Building the scene": "Weaving the scene", "Narrating": "Narrating", "Checking the narration": "Checking continuity",
+    "Writing a quest": "Drafting a quest", "Fact-checking a card": "Consulting the archives",
+    "Writing a lore card": "Consulting the archives", "Working": "Working", "Thinking": "Thinking",
+}
+SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+TAG = re.compile(r"^\[([A-Z ]+)\]\s*")
+DICE = re.compile(r"d20\((\d+)\)")
+SYSTEM_PREFIXES = ("[audit]", "[interrupted", "[model error", "[debug", "[researched", "[could not")
+MAIN_PROMPTS = (">", "> ")
+ARG_COMMANDS = {"/card", "/research", "/abandon", "/cards"}
+
+
+def blend(c1, c2, t):
+    a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
+
+
+def commands():
+    try:
+        from .main import COMMANDS
+        return COMMANDS
+    except Exception:
+        return []
+
+
+class Backend:
+    """What ui.py talks to while the app is running. Called from the game thread."""
+    def __init__(self, app):
+        self.app = app
+
+    def banner(self, art, caption):
+        self.app.post(self.app.show_banner, art, caption)
+
+    def status_bar(self, state, meta):
+        self.app.post(self.app.show_status, state, meta)
+
+    def engine_block(self, lines):
+        self.app.post(self.app.show_engine, list(lines))
+
+    def activity(self, label):
+        self.app.post(self.app.set_activity, label)
+
+    def progress(self, label, tokens, cap):
+        self.app.post(self.app.set_progress, label, tokens, cap)
+
+    def perf(self, label, seconds, tokens):
+        self.app.post(self.app.show_perf, label, seconds, tokens)
+
+
+class TuiWriter:
+    """Stands in for sys.stdout inside the game thread."""
+    encoding = "utf-8"
+
+    def __init__(self, app):
+        self.app, self.buf = app, ""
+
+    def write(self, s):
+        if not s:
+            return 0
+        n = len(s)
+        if s == "Narrating...":
+            self.app.post(self.app.set_activity, "Narrating")
+            return n
+        if s.startswith("\x1b[2K\r"):          # the plain terminal's "erase the status line" code
+            s = s[len("\x1b[2K\r"):]
+        self.buf += s
+        while "\n" in self.buf:
+            line, self.buf = self.buf.split("\n", 1)
+            self.app.post(self.app.add_line, line)
+        if self.buf and self.app.in_turn and not self.app.typewriter:
+            self.app.post(self.app.show_partial, self.buf)
+        return n
+
+    def take_partial(self):
+        p, self.buf = self.buf, ""
+        return p
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
+
+
+class TuiStdin:
+    """Stands in for sys.stdin. Python's input() prints its prompt to stdout, then calls readline()
+    here, which waits for the player to press Enter in the input box."""
+    encoding = "utf-8"
+
+    def __init__(self, app, writer):
+        self.app, self.writer = app, writer
+
+    def readline(self, size=-1):
+        prompt = self.writer.take_partial()
+        self.app.post(self.app.begin_prompt, prompt)
+        line = self.app.answers.get()
+        return "" if line is None else line + "\n"
+
+    def isatty(self):
+        return False
+
+
+class SGMApp(App):
+    TITLE = "SGM"
+    BINDINGS = [
+        Binding("ctrl+q", "quit_app", "Quit", priority=True),
+        Binding("ctrl+c", "quit_app", "Quit", priority=True),
+        Binding("tab", "complete", show=False, priority=True),
+        Binding("escape", "escape", show=False, priority=True),
+        Binding("pageup", "page_up", show=False),
+        Binding("pagedown", "page_down", show=False),
+    ]
+    CSS = f"""
+    Screen {{ layout: vertical; }}
+    #status {{ height: auto; max-height: 2; padding: 0 1; background: #1c1c1c; }}
+    #log {{ height: 1fr; padding: 0 1; scrollbar-size-vertical: 0; scrollbar-size-horizontal: 0; }}
+    .row {{ height: auto; width: 100%; }}
+    .gap {{ margin-top: 1; }}
+    .marker {{ width: 2; height: auto; }}
+    .body {{ width: 1fr; height: auto; }}
+    .sys {{ color: {DIM}; height: auto; width: 100%; }}
+    .echo {{ background: {BAR_BG}; height: auto; width: 100%; padding: 0 1; }}
+    .engine {{ margin-top: 1; }}
+    .engine .marker {{ width: 4; }}
+    .rule {{ height: 1; width: 100%; margin-top: 1; overflow: hidden; }}
+    .banner {{ height: auto; width: 100%; }}
+    .boot {{ height: auto; width: 100%; margin-bottom: 1; }}
+    #suggest {{ display: none; height: auto; max-height: 10; padding: 0 2; background: #1a1a1a; }}
+    #activity {{ height: 1; padding: 0 2; }}
+    #entry {{ border: round #555555; background: transparent; padding: 0 1; height: 3; width: 100%; }}
+    #entry:focus {{ border: round {ACCENT}; }}
+    #footer {{ height: 1; padding: 0 2; }}
+    #keys {{ width: 1fr; color: #666666; }}
+    #meta {{ width: auto; color: #666666; }}
+    """
+
+    def __init__(self, runner=None):
+        super().__init__()
+        self.runner = runner
+        self.answers = queue.Queue()
+        self.transcript = []             # every line shown, kept for tests and for copying
+        self.in_turn = False
+        self.waiting = False
+        self.busy = True
+        self.activity_label = "Loading the model"
+        self.prompt_text = ""
+        self.busy_since = time.time()
+        self.history, self.hist_i = [], 0
+        self.status_text = ""
+        self.activity_text = ""
+        self.exit_when_done = True
+        self.typewriter = config.TYPEWRITER and config.AUDIT != "off"
+        self.prog = {"label": "", "tokens": 0, "cap": 0, "t0": time.time()}
+        self.last_perf = ""
+        self.sugg, self.sel, self.sel_explicit = [], 0, False
+        self.ctx = {"items": [], "npcs": [], "exits": [], "inventory": [], "hub": False, "cards": []}
+        self._cards_world = None
+        self._queue = collections.deque()  # widgets waiting to be shown, in order
+        self._typing = None                # the line currently typing itself out
+        self._skip = False
+        self._turn_buf = []                # story lines held until the dice have been shown
+        self._live = None
+        self._live_body = None
+        self._msg_started = False
+        self._new_para = True
+
+    # ------------------------------------------------------------ layout
+    def compose(self) -> ComposeResult:
+        yield Static("", id="status")
+        yield VerticalScroll(id="log")
+        yield Static("", id="suggest")
+        yield Static("", id="activity")
+        yield Input(id="entry")
+        with Horizontal(id="footer"):
+            yield Static("", id="keys")
+            yield Static("", id="meta")
+
+    def on_mount(self):
+        try:
+            self.theme = "textual-ansi"     # use the terminal's own colors
+        except Exception:
+            pass
+        self.query_one("#status", Static).update(
+            Text.assemble((" SGM", f"bold {ACCENT}"), ("  Saga GameMaster", DIM), (f"  v{config.VERSION}", FAINT)))
+        self.query_one("#log").anchor()
+        self.query_one("#entry").focus()
+        self.set_interval(0.1, self._tick)
+        self.set_interval(1 / 30, self._type_tick)
+        self._update_footer()
+        threading.Thread(target=self._run_game, daemon=True).start()
+
+    # ------------------------------------------------------------ the game thread
+    def post(self, fn, *args):
+        """Run fn(*args) on the app thread. Safe to call from the game thread; quiet if the app is closing."""
+        try:
+            self.call_from_thread(fn, *args)
+        except Exception:
+            pass
+
+    def _run_game(self):
+        writer = TuiWriter(self)
+        ok = True
+        ui.set_backend(Backend(self))
+        old_in = sys.stdin
+        try:
+            with contextlib.redirect_stdout(writer), contextlib.redirect_stderr(writer):
+                sys.stdin = TuiStdin(self, writer)
+                (self.runner or _default_runner)()
+        except SystemExit as e:
+            ok = not e.code
+        except BaseException:
+            ok = False
+            self.post(self.add_line, traceback.format_exc())
+        finally:
+            sys.stdin = old_in
+            ui.set_backend(None)
+        if ok and self.exit_when_done:
+            self.post(self.exit)
+        else:
+            self.post(self.game_stopped)
+
+    # ------------------------------------------------------------ the display queue
+    def _log(self):
+        return self.query_one("#log", VerticalScroll)
+
+    def _enqueue(self, widget, type_body=None, type_text=None, after=None):
+        """Show widgets strictly in order. A widget with type_text types itself out before the next one appears."""
+        self._queue.append((widget, type_body, type_text, after))
+        self._pump()
+
+    def _pump(self):
+        while self._queue and self._typing is None:
+            widget, body, text, after = self._queue.popleft()
+            self._drop_live()
+            self._log().mount(widget)
+            try:
+                widget.styles.opacity = 0.0
+                widget.styles.animate("opacity", value=1.0, duration=0.25)
+            except Exception:
+                pass
+            if after:
+                after()
+            if text is not None and self.typewriter and not self._skip:
+                self._typing = {"body": body, "text": text, "shown": 0}
+            elif text is not None:
+                body.update(Text(text))
+        if not self._queue and self._typing is None:
+            self._skip = False
+
+    def _type_tick(self):
+        t = self._typing
+        if t is None:
+            return
+        t["shown"] = min(len(t["text"]), t["shown"] + max(1, config.TYPE_SPEED // 30))
+        t["body"].update(Text(t["text"][:t["shown"]]))
+        if t["shown"] >= len(t["text"]):
+            self._typing = None
+            self._pump()
+
+    def finish_animations(self):
+        """Show everything that is still typing or waiting, right now."""
+        if self._typing:
+            self._typing["body"].update(Text(self._typing["text"]))
+            self._typing = None
+        self._skip = True
+        self._pump()
+
+    def _drop_live(self):
+        if self._live is not None:
+            self._live.remove()
+            self._live = None
+
+    # ------------------------------------------------------------ drawing (app thread only)
+    def show_banner(self, art, caption):
+        lines = art.split("\n")
+        t = Text()
+        for i, line in enumerate(lines):
+            t.append(line + ("\n" if i < len(lines) - 1 else ""), style=f"bold {blend(ACCENT, VIOLET, i / max(1, len(lines) - 1))}")
+        self._enqueue(Static(t, classes="banner"))
+        boot = Text()
+        boot.append(caption + f"   v{config.VERSION}\n\n", style=DIM)
+        rows = [("model", config.MODEL), ("context", f"{config.NUM_CTX:,} tokens"), ("audit", config.AUDIT)]
+        try:
+            for wid in world.list_worlds():
+                meta, cards = world.load_world(wid)
+                rows.append(("world", f"{meta['title']}  ({len(cards)} story cards)"))
+        except Exception:
+            pass
+        for k, v in rows:
+            boot.append("  ◆ ", style=ACCENT)
+            boot.append(f"{k:<9}", style=DIM)
+            boot.append(f"{v}\n", style="#c8c8c8")
+        self._enqueue(Static(boot, classes="boot"))
+
+    def show_status(self, state, meta):
+        p = state["player"]
+        frac = max(0.0, p["hp"] / p["max_hp"]) if p["max_hp"] else 0
+        hp_color = GREEN if frac > 0.5 else YELLOW if frac > 0.25 else RED
+        filled = round(frac * 10)
+        t = Text(" ")
+        sep = lambda: t.append("  │  ", style="#444444")
+        t.append(p["name"], style="bold")
+        t.append(f"  {p['race']} Lv {p['level']}", style=DIM)
+        sep()
+        t.append("HP ", style=DIM)
+        t.append("━" * filled, style=hp_color)
+        t.append("━" * (10 - filled), style="#3a3a3a")
+        t.append(f" {p['hp']}/{p['max_hp']}", style=hp_color)
+        sep()
+        t.append(ui.power_text(meta, p), style=VIOLET)
+        sep()
+        t.append(state["location"], style=BLUE)
+        sep()
+        t.append(ui.fmt_clock(state["clock"]), style=DIM)
+        active = [q for q in state.get("quests", []) if q.get("status") == "active"]
+        if active:
+            sep()
+            t.append(f"{len(active)} quest{'s' if len(active) > 1 else ''}", style=CYAN)
+        self.status_text = t.plain
+        self.query_one("#status", Static).update(t)
+        self._refresh_context(state, meta)
+        rule = Text("── ", style=FAINT, no_wrap=True, overflow="crop")
+        rule.append(f"{ui.fmt_clock(state['clock'])} · {state['location']} ", style=DIM)
+        rule.append("─" * 300, style=FAINT)
+        self._enqueue(Static(rule, classes="rule"))
+        self.in_turn, self._msg_started, self._new_para = True, False, True
+
+    def _engine_text(self, lines, scramble=False):
+        body = Text()
+        for i, line in enumerate(lines):
+            if i:
+                body.append("\n")
+            m = TAG.match(line)
+            rest = line[m.end():] if m else line
+            if scramble:
+                d = DICE.search(rest)
+                if d:
+                    rest = rest[:d.start()] + f"d20({random.randint(1, 20)})  rolling..."
+            if m:
+                body.append(f"[{m.group(1)}] ", style=TAG_COLORS.get(m.group(1), DIM))
+            style = f"bold {VIOLET}" if m and m.group(1) in ("WORLD VOICE", "LEVEL UP") else DIM
+            body.append(rest, style=style)
+        return body
+
+    def show_engine(self, lines):
+        was_turn = self.in_turn
+        self.in_turn = False
+        if lines:
+            self.transcript.append("\n".join(lines))
+            body = Static(self._engine_text(lines, scramble=self.typewriter), classes="body")
+            row = Horizontal(Static(Text("  ⎿", style=DIM), classes="marker"), body, classes="row engine")
+            has_dice = any(DICE.search(l) for l in lines)
+            after = (lambda: self._roll_dice(body, lines)) if has_dice and self.typewriter else None
+            if not has_dice or not self.typewriter:
+                body.update(self._engine_text(lines))
+            self._enqueue(row, after=after)
+        if was_turn or self._turn_buf:
+            self._flush_story()
+
+    def _roll_dice(self, body, lines):
+        frames = {"n": 0}
+
+        def frame():
+            frames["n"] += 1
+            body.update(self._engine_text(lines, scramble=frames["n"] < 9))
+        self.set_interval(0.07, frame, repeat=9)
+
+    def _flush_story(self):
+        buf, self._turn_buf = self._turn_buf, []
+        for line in buf:
+            self._render_line(line, story=not line.startswith(SYSTEM_PREFIXES))
+
+    def add_line(self, line):
+        self.transcript.append(line)
+        if self.in_turn and self.typewriter:
+            self._turn_buf.append(line)      # hold the story until the dice have been shown
+            return
+        self._render_line(line, story=self.in_turn and not line.startswith(SYSTEM_PREFIXES))
+
+    def _render_line(self, line, story):
+        if story:
+            if not line.strip():
+                self._new_para = True
+                return
+            first = not self._msg_started
+            marker = Text("●", style=ACCENT) if first else Text(" ")
+            classes = "row" + (" gap" if (self._new_para and not first) or first else "")
+            self._msg_started, self._new_para = True, False
+            body = Static(Text(""), classes="body")
+            self._enqueue(Horizontal(Static(marker, classes="marker"), body, classes=classes),
+                          type_body=body, type_text=line)
+        else:
+            self._enqueue(Static(Text(line if line.strip() else " ", style=DIM), classes="sys"))
+
+    def show_partial(self, text):
+        """The unfinished last line while a reply is streaming in (only when the typewriter is off)."""
+        if self._queue or self._typing:
+            return
+        if self._live is None:
+            marker = Text("●", style=ACCENT) if not self._msg_started else Text(" ")
+            self._live_body = Static(Text(text), classes="body")
+            self._live = Horizontal(Static(marker, classes="marker"), self._live_body, classes="row")
+            self._log().mount(self._live)
+        else:
+            self._live_body.update(Text(text))
+
+    def set_activity(self, label):
+        if label:
+            self.activity_label = label
+
+    def set_progress(self, label, tokens, cap):
+        if label != self.prog["label"] or tokens < self.prog["tokens"]:
+            self.prog = {"label": label, "tokens": tokens, "cap": cap, "t0": time.time()}
+        else:
+            self.prog["tokens"] = tokens
+        self.activity_label = label
+
+    def show_perf(self, label, seconds, tokens):
+        speed = f" · {tokens / seconds:.0f} tok/s" if seconds > 0.5 and tokens else ""
+        self.last_perf = f"last {label.lower()} {seconds:.0f}s{speed}"
+        self._update_footer()
+
+    def begin_prompt(self, prompt):
+        self._drop_live()
+        if self._turn_buf:                    # a turn that ended without an engine panel
+            self._flush_story()
+        self.in_turn = False
+        self.prompt_text = prompt.strip()
+        self.waiting, self.busy = True, False
+        self.activity_label = "Working"
+        self.prog = {"label": "", "tokens": 0, "cap": 0, "t0": time.time()}
+        self.query_one("#entry", Input).focus()
+        self._update_suggestions(self.query_one("#entry", Input).value)
+
+    def game_stopped(self):
+        self.busy, self.waiting = False, False
+        self.prompt_text = ""
+        if self._turn_buf:
+            self._flush_story()
+        self.in_turn = False
+        self.add_line("The game has stopped. Press ctrl+q to close this window.")
+
+    # ------------------------------------------------------------ autocomplete
+    def _refresh_context(self, state, meta):
+        sc = state.get("scene") or {}
+        self.ctx["items"] = [i["name"] for i in sc.get("items", []) if not i.get("hidden")]
+        self.ctx["npcs"] = [n["name"] for n in sc.get("npcs", [])]
+        self.ctx["exits"] = [e["label"] for e in sc.get("exits", [])]
+        self.ctx["inventory"] = [i["name"] if isinstance(i, dict) else str(i) for i in state["player"].get("inventory", [])]
+        try:
+            from . import scene as scene_mod
+            self.ctx["hub"] = bool(sc) and scene_mod.can_offer_quest(meta, state)
+        except Exception:
+            self.ctx["hub"] = False
+        wid = meta.get("id")
+        if wid and wid != self._cards_world:
+            try:
+                self.ctx["cards"] = sorted({c["name"] for c in world.load_world(wid)[1]})
+                self._cards_world = wid
+            except Exception:
+                pass
+
+    def suggestions_for(self, value):
+        """What to offer for what has been typed so far. Commands after '/', otherwise the actions
+        that make sense right now (things you can see, people present, exits, items you carry)."""
+        v = value.lower()
+        if value.startswith("/"):
+            if " " in value:
+                cmd, arg = value.split(" ", 1)
+                if cmd in ("/card", "/research", "/cards"):
+                    a = arg.lower().strip()
+                    hits = [n for n in self.ctx["cards"] if a and a in n.lower()]
+                    hits.sort(key=lambda n: (not n.lower().startswith(a), len(n)))
+                    return [(f"{cmd} {n}", "story card") for n in hits[:8]]
+                return []
+            return [((c + (" " if a else "")), d) for c, a, d in commands() if c.startswith(v)][:10]
+        if not v.strip():
+            return []
+        options = [("look around", "see what is here"), ("search the area", "roll to find hidden things"),
+                   ("rest", "recover HP, lets time pass")]
+        if self.ctx["hub"]:
+            options.append(("ask for work", "get a quest here"))
+        options += [(f"take the {i}", "item here") for i in self.ctx["items"]]
+        options += [(f"talk to {n}", "present") for n in self.ctx["npcs"]]
+        options += [(f"attack {n}", "present") for n in self.ctx["npcs"]]
+        options += [(f"go {e}", "exit") for e in self.ctx["exits"]]
+        options += [(f"use the {i}", "you carry it") for i in self.ctx["inventory"]]
+        words = v.split()
+        starts = lambda w, opt: any(ow.startswith(w) for ow in opt.lower().split())
+        hits = [o for o in options if o[0].startswith(v) or all(starts(w, o[0]) for w in words)]
+        hits.sort(key=lambda o: not o[0].startswith(v))
+        return [] if len(hits) == 1 and hits[0][0] == v else hits[:8]
+
+    def _update_suggestions(self, value):
+        if not self.waiting or self.prompt_text not in MAIN_PROMPTS:
+            self.sugg = []
+        else:
+            self.sugg = self.suggestions_for(value)
+        self.sel, self.sel_explicit = 0, False
+        self._render_suggestions()
+
+    def _render_suggestions(self):
+        box = self.query_one("#suggest", Static)
+        if not self.sugg:
+            box.styles.display = "none"
+            self._update_footer()
+            return
+        t = Text()
+        width = max(len(s) for s, _ in self.sugg) + 3
+        for i, (s, d) in enumerate(self.sugg):
+            if i:
+                t.append("\n")
+            chosen = i == self.sel
+            t.append("❯ " if chosen else "  ", style=ACCENT)
+            t.append(f"{s.strip():<{width}}", style=f"bold {ACCENT}" if chosen else "#c8c8c8")
+            t.append(d, style=DIM)
+        box.update(t)
+        box.styles.display = "block"
+        self._update_footer()
+
+    def on_input_changed(self, event: Input.Changed):
+        self._update_suggestions(event.value)
+
+    def action_complete(self):
+        if not self.sugg:
+            return
+        entry = self.query_one("#entry", Input)
+        entry.value = self.sugg[self.sel][0]
+        entry.cursor_position = len(entry.value)
+        self._update_suggestions(entry.value)
+
+    # ------------------------------------------------------------ input
+    def on_input_submitted(self, event: Input.Submitted):
+        if not self.waiting:
+            return                       # the game is busy; keep what was typed
+        text = event.value
+        if self.sugg and self.sel_explicit:
+            choice = self.sugg[self.sel][0]
+            if choice.strip() in ARG_COMMANDS and choice.endswith(" "):
+                event.input.value = choice                  # a command that needs a name: let them type it
+                event.input.cursor_position = len(choice)
+                self._update_suggestions(choice)
+                return
+            text = choice.strip()
+        self.finish_animations()
+        event.input.value = ""
+        self.sugg = []
+        self._render_suggestions()
+        self.waiting, self.busy, self.busy_since = False, True, time.time()
+        if text.strip():
+            self.history.append(text)
+        self.hist_i = len(self.history)
+        self.transcript.append("> " + text)
+        if self.prompt_text and self.prompt_text not in MAIN_PROMPTS:
+            self._enqueue(Static(Text(self.prompt_text, style=DIM), classes="sys gap"))
+        echo = Static(Text.assemble(("❯ ", ACCENT), text), classes="echo" + ("" if self.prompt_text not in MAIN_PROMPTS else " gap"))
+        self._enqueue(echo)
+        self._log().anchor()
+        self.answers.put(text)
+
+    def on_key(self, event):
+        if event.key not in ("up", "down"):
+            return
+        if self.sugg:
+            self.sel = (self.sel + (1 if event.key == "down" else -1)) % len(self.sugg)
+            self.sel_explicit = True
+            self._render_suggestions()
+        elif self.history:
+            self.hist_i = max(0, min(len(self.history), self.hist_i + (-1 if event.key == "up" else 1)))
+            entry = self.query_one("#entry", Input)
+            entry.value = self.history[self.hist_i] if self.hist_i < len(self.history) else ""
+            entry.cursor_position = len(entry.value)
+        event.stop()
+
+    # ------------------------------------------------------------ the activity line and footer
+    def _tick(self):
+        try:
+            act = self.query_one("#activity", Static)
+        except Exception:
+            return                       # the window is closing
+        if self.busy:
+            frame = SPINNER[int(time.time() * 10) % len(SPINNER)]
+            secs = int(time.time() - self.busy_since)
+            label = FLAVOR.get(self.activity_label, self.activity_label)
+            t = Text.assemble((frame + " ", ACCENT), (f"{label}… ", "bold #d0d0d0"), (f"{secs}s", DIM))
+            p = self.prog
+            if p["label"] and p["cap"]:
+                if p["tokens"] == 0:
+                    t.append("   · reading the story so far", style=DIM)
+                else:
+                    filled = min(12, round(12 * p["tokens"] / p["cap"]))
+                    elapsed = max(0.1, time.time() - p["t0"])
+                    t.append("   ")
+                    t.append("━" * filled, style=ACCENT)
+                    t.append("━" * (12 - filled), style="#3a3a3a")
+                    t.append(f"  {p['tokens']} tokens · {p['tokens'] / elapsed:.0f} tok/s", style=DIM)
+            self.activity_text = t.plain
+            act.update(t)
+        elif self.waiting and self.prompt_text:
+            label = "What do you do?" if self.prompt_text in MAIN_PROMPTS else self.prompt_text
+            act.update(Text(label, style=DIM))
+        else:
+            act.update("")
+        self._update_footer()
+
+    def _scrolled_up(self):
+        log = self._log()
+        return log.max_scroll_y > 0 and log.scroll_y < log.max_scroll_y - 1
+
+    def _update_footer(self):
+        try:
+            keys = self.query_one("#keys", Static)
+            meta = self.query_one("#meta", Static)
+        except Exception:
+            return
+        if self.sugg:
+            k = "tab complete · ↑↓ choose · enter run · esc close"
+        elif self._typing or self._queue:
+            k = "esc show it all now"
+        elif self._scrolled_up():
+            k = "▼ esc jump to the latest · pgup/pgdn scroll"
+        else:
+            k = "/ commands · tab complete · ↑↓ history · pgup/pgdn scroll · ctrl+q quit"
+        keys.update(Text(k))
+        model = config.MODEL.split("/")[-1]
+        meta.update(Text(f"{model} · {config.NUM_CTX // 1024}k ctx" + (f" · {self.last_perf}" if self.last_perf else "")))
+
+    # ------------------------------------------------------------ actions
+    def action_escape(self):
+        if self.sugg:
+            self.sugg = []
+            self._render_suggestions()
+        elif self._typing or self._queue:
+            self.finish_animations()
+        else:
+            self._log().scroll_end(animate=False)
+            self._log().anchor()
+
+    def action_quit_app(self):
+        self.answers.put(None)
+        self.exit()
+
+    def action_page_up(self):
+        self._log().scroll_page_up(animate=False)
+
+    def action_page_down(self):
+        log = self._log()
+        log.scroll_page_down(animate=False)
+
+
+def _default_runner():
+    from . import main
+    main.main()
+
+
+def run(runner=None):
+    import os
+    SGMApp(runner).run(mouse=os.environ.get("SGM_MOUSE", "on") != "off")

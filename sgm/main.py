@@ -1,0 +1,180 @@
+import sys
+from collections import Counter
+
+from . import chargen, config, db, debuglog, dice, engine, llm, scene, tracker, ui, wiki, world
+
+# One list of commands, used for /help and for the app's autocomplete.
+COMMANDS = [
+    ("/help", "", "show all commands"),
+    ("/stats", "", "your character sheet"),
+    ("/inventory", "", "what you are carrying (also /inv, /i)"),
+    ("/quests", "", "your quests (also /q)"),
+    ("/abandon", "N", "drop quest number N"),
+    ("/scene", "", "what exists where you are right now"),
+    ("/journal", "", "the game's own record of what has happened"),
+    ("/cards", "[word]", "count story cards, or search them by name"),
+    ("/card", "NAME", "read one story card"),
+    ("/research", "NAME", "look a name up on the wiki and add it as a card"),
+    ("/debug", "", "what happened behind the scenes last turn (SGM_DEBUG=1)"),
+    ("/undo", "", "rewind the last turn"),
+    ("/retry", "", "rewind and redo the last turn with new dice"),
+    ("/quit", "", "back to the slot menu"),
+]
+HELP = "Commands:\n  (just type)        what you want to do. It is an attempt; the dice decide.\n" + "\n".join(
+    f"  {(c + ' ' + a).strip():<18} {d}" for c, a, d in COMMANDS)
+
+
+def new_game(slot):
+    worlds = world.list_worlds()
+    if not worlds:
+        print(f"No worlds found in {config.WORLDS_DIR}.")
+        return None
+    metas = {w: world.load_world(w) for w in worlds}
+    print("\nPick a world.")
+    for i, w in enumerate(worlds):
+        print(f"{i}) {metas[w][0]['title']}")
+    pick = None
+    while pick is None:
+        c = input("Enter the number of your choice: ").strip()
+        if c.isdigit() and int(c) < len(worlds):
+            pick = worlds[int(c)]
+    meta, cards = metas[pick]
+    player, pins, intro = chargen.create_character(meta, cards)
+    state = {"story": meta["title"], "player": player, "location": player["origin"]["location"],
+             "clock": meta.get("start_hour", 8) * 60, "dead": [], "foes": {}, "game_over": False,
+             "pins": pins}
+    db.delete_slot(slot)
+    save = db.Save(slot)
+    save.init_new(state, intro, meta, cards)
+    return save
+
+
+def show_stats(state, meta):
+    p = state["player"]
+    print(f"\n{p['name']}, {p['race']}, level {p['level']} (XP {p['xp']}/{100 * p['level']})")
+    print(f"HP {p['hp']}/{p['max_hp']}  AC {p['ac']}  Power {ui.power_text(meta, p)}  (combat tier {p['tier']})")
+    print("  ".join(f"{s.upper()} {p['stats'][s]} ({dice.mod(p['stats'][s]):+d})" for s in dice.STATS))
+    o = {k: v for k, v in p.get("origin", {}).items() if v}
+    print("Background: " + ", ".join(f"{k} {v}" for k, v in o.items()))
+    print("Skills: " + (", ".join(p["techniques"]) or "none yet"))
+
+
+def play(save):
+    print("\n(type /help for commands)")
+    while True:
+        if save.turn_count() == 0:
+            engine.begin(save)
+        state = save.state()
+        try:
+            text = input("\n> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if not text:
+            continue
+        if text.startswith("/"):
+            cmd, _, arg = text[1:].partition(" ")
+            cmd, arg = cmd.lower(), arg.strip()
+            if cmd == "quit":
+                break
+            elif cmd == "help":
+                print(HELP)
+            elif cmd == "stats":
+                show_stats(state, save.meta())
+            elif cmd in ("inventory", "inv", "i"):
+                print("\nINVENTORY\n" + tracker.inventory_text(tracker.ensure_state(state)["player"]["inventory"]))
+            elif cmd in ("quests", "q"):
+                print("\nQUESTS\n" + tracker.quests_text(tracker.ensure_state(state), only_active=False))
+            elif cmd == "abandon":
+                st = tracker.ensure_state(state)
+                q = next((q for q in tracker.active(st) if arg.isdigit() and q["id"] == int(arg)), None)
+                if not q:
+                    print("Usage: /abandon N (see /quests for the number)")
+                else:
+                    q["status"] = "abandoned"
+                    st["seeds"] = [x for x in st["seeds"] if x.get("quest") != q["id"]]
+                    save.update_state(st)
+                    print(f"Abandoned '{q['title']}'.")
+            elif cmd == "debug":
+                print(debuglog.report())
+            elif cmd == "scene":
+                st = tracker.ensure_state(state)
+                print("\n" + (scene.scene_text(st["scene"]) if st["scene"] else "No scene yet. Take any action."))
+            elif cmd == "journal":
+                print("\n" + tracker.facts_text(tracker.ensure_state(state), 20))
+            elif cmd == "cards":
+                cards = save.cards()
+                if arg:
+                    hits = [c for c in cards if arg.lower() in c["name"].lower()][:40]
+                    for c in hits:
+                        print(f"  {c['name']} ({c['kind']})")
+                    print(f"{len(hits)} shown" if hits else "No cards match.")
+                else:
+                    print(f"{len(cards)} cards:", dict(Counter(c["kind"] for c in cards)))
+                    print("Use /cards WORD to search, /card NAME to read one.")
+            elif cmd == "card":
+                match = save.index().find(arg)
+                print(f"{match['name']} ({match['kind']}): {match['text']}" if match else "No such card.")
+            elif cmd == "research":
+                if arg:
+                    wiki.research(save, arg, interactive=True)
+                else:
+                    print("Usage: /research NAME")
+            elif cmd in ("undo", "retry"):
+                last = save.undo()
+                if last is None:
+                    print("Nothing to undo.")
+                elif cmd == "undo":
+                    print(f"Undid: {last}")
+                    if save.turn_count():
+                        ui.status_bar(save.state(), save.meta())
+                elif last != engine.OPENING:
+                    engine.take_turn(save, last)
+            else:
+                print("Unknown command. Type /help.")
+            continue
+        if state["game_over"]:
+            print(f"{state['player']['name']} has fallen. Use /undo to rewind, or /quit.")
+            continue
+        engine.take_turn(save, text)
+
+
+def pick_slot():
+    print("\nSAVE SLOTS")
+    for n in range(1, config.SLOTS + 1):
+        print(f"  {n}) {db.slot_summary(n) or '(empty)'}")
+    print("  q) quit")
+    while True:
+        c = input("Choose a slot: ").strip().lower()
+        if c == "q":
+            return None
+        if c.isdigit() and 1 <= int(c) <= config.SLOTS:
+            return int(c)
+
+
+def main():
+    ui.banner()
+    err = llm.check()
+    if err:
+        print(err)
+        sys.exit(1)
+    while True:
+        slot = pick_slot()
+        if slot is None:
+            break
+        if db.slot_summary(slot) is None:
+            save = new_game(slot)
+            if save:
+                play(save)
+            continue
+        choice = input("[L]oad, [N]ew game (erases this slot), [D]elete, [B]ack: ").strip().lower()
+        if choice == "l":
+            play(db.Save(slot))
+        elif choice == "n":
+            if input("This erases the slot. Type YES to confirm: ").strip() == "YES":
+                save = new_game(slot)
+                if save:
+                    play(save)
+        elif choice == "d":
+            if input("Type YES to delete this save: ").strip() == "YES":
+                db.delete_slot(slot)

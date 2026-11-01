@@ -1,0 +1,147 @@
+"""The scene: the small, written-down set of things that exist where the player is right now.
+
+The narrator is only allowed to describe what is in the scene. The scene is generated once when
+the player arrives somewhere, then stored in the save, so nothing in it can drift or be forgotten.
+New people and creatures arrive only through the engine (dice encounters, quests), never because
+the narrator felt like adding drama."""
+import re
+
+from . import config, llm, tracker
+
+SCENE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string"},
+        "features": {"type": "array", "items": {"type": "string"}},
+        "items": {"type": "array", "items": {"type": "object", "properties": {
+            "name": {"type": "string"}, "desc": {"type": "string"}, "hidden": {"type": "boolean"}},
+            "required": ["name", "desc", "hidden"]}},
+        "npcs": {"type": "array", "items": {"type": "object", "properties": {
+            "name": {"type": "string"}, "desc": {"type": "string"}, "hostile": {"type": "boolean"}},
+            "required": ["name", "desc", "hostile"]}},
+        "exits": {"type": "array", "items": {"type": "object", "properties": {
+            "label": {"type": "string"}, "leads_to": {"type": "string"}}, "required": ["label", "leads_to"]}},
+    },
+    "required": ["summary", "features", "items", "npcs", "exits"],
+}
+
+SCENE_PROMPT = """You write the starting facts for one small scene of a text adventure. These facts are saved and are the ONLY things that will exist here, so keep them ordinary and believable for the place.
+Rules:
+- summary: 2 sentences, under 300 characters, what the place looks and feels like.
+- features: up to 4 fixed things in the place (walls, a pool, a counter). No creatures.
+- items: up to 3 loose objects. Mundane unless the place description clearly says otherwise. Do NOT add weapons, treasure or magic items unless the place description clearly says so. hidden=true for things that must be searched for. Names are short lowercase nouns.
+- npcs: people or creatures present. Default is none. Anyone you add must be generic and unnamed (for example "a weary traveler"), except characters listed under MUST INCLUDE. Never invent named characters.
+- exits: up to 3 ways out. label is how a player would describe it, leads_to is a short place name.
+- Nothing dramatic is happening. No fights, no emergencies, no events.
+Reply with JSON only.
+
+WORLD: {world}
+PLACE: {location}
+PLACE DESCRIPTION: {desc}
+MUST INCLUDE (named characters present): {must}
+PLAYER: {player}"""
+
+PROPER = re.compile(r"\b[A-Z][a-z]+")
+
+
+def trim_sentence(text, limit):
+    """Cut at the end of a sentence, never mid-word."""
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    cut = max(text.rfind(". ", 0, limit), text.rfind("! ", 0, limit), text.rfind("? ", 0, limit))
+    if cut > 40:
+        return text[:cut + 1]
+    return text[:limit].rsplit(" ", 1)[0] + "..."
+
+
+def residents(index, location, dead, rng, chance=0.5):
+    """Canon characters whose card mentions this place. Each one is present with some chance
+    (decided by dice, not by the model)."""
+    loc = (location or "").lower()
+    if not loc or loc in ("wild", "unknown"):
+        return []
+    out = []
+    for c in index.cards:
+        if c["kind"] != "character" or c["name"] in dead or c.get("deprecated"):
+            continue
+        if re.search(r"(?<!\w)" + re.escape(loc) + r"(?!\w)", c["text"].lower()) and rng.random() < chance:
+            out.append(c)
+    return out[:3]
+
+
+def build(save, state, meta, rng, location=None, seeds=()):
+    """Generate and validate a scene for `location`. `seeds` are quest things the engine places."""
+    location = location or state["location"]
+    index = save.index()
+    card = index.find(location)
+    desc = card["text"][:700] if card and card["kind"] == "location" else "(no description; keep it simple and ordinary)"
+    res = residents(index, location, state["dead"], rng)
+    p = state["player"]
+    msgs = [{"role": "system", "content": SCENE_PROMPT.format(
+                world=meta["title"], location=location, desc=desc,
+                must=", ".join(f"{c['name']} ({c['text'][:80]})" for c in res) or "(none)",
+                player=f"{p['name']}, a {p['race']}")},
+            {"role": "user", "content": "Write the scene."}]
+    raw = llm.json_chat(msgs, SCENE_SCHEMA, temperature=0.4) or {}
+    allowed = {c["name"].lower() for c in res}
+    scene = {"location": location, "summary": trim_sentence(raw.get("summary") or f"You are in {location}.", 360),
+             "features": [str(f)[:80] for f in raw.get("features", [])][:4], "items": [], "npcs": [], "exits": []}
+    for it in raw.get("items", [])[:3]:
+        if it.get("name") and not tracker.find(scene["items"], it["name"]):
+            scene["items"].append({"name": it["name"].lower()[:40], "desc": it.get("desc", "")[:100],
+                                   "hidden": bool(it.get("hidden"))})
+    for n in raw.get("npcs", [])[:2]:
+        name = (n.get("name") or "").strip()
+        if not name or (PROPER.search(name.replace("A ", "").replace("An ", "")) and name.lower() not in allowed):
+            continue   # the model invented a named character: drop it
+        scene["npcs"].append({"name": name, "desc": n.get("desc", "")[:100], "hostile": bool(n.get("hostile")),
+                              "power": None})
+    for c in res:   # present canon characters are placed by the engine, whatever the model wrote
+        if not tracker.find(scene["npcs"], c["name"]):
+            scene["npcs"].append({"name": c["name"], "desc": c["text"][:100], "hostile": False,
+                                  "power": (c.get("stats") or {}).get("power")})
+    for e in raw.get("exits", [])[:3]:
+        if e.get("label") and e.get("leads_to"):
+            scene["exits"].append({"label": e["label"][:60], "leads_to": e["leads_to"][:60]})
+    for seed in seeds:   # quest targets placed by the engine
+        if seed["kind"] == "npc":
+            scene["npcs"].append({"name": seed["name"], "desc": seed.get("desc", ""), "hostile": seed.get("hostile", True),
+                                  "power": seed.get("power")})
+        else:
+            scene["items"].append({"name": seed["name"].lower(), "desc": seed.get("desc", ""), "hidden": False})
+    return scene
+
+
+def visible_items(scene):
+    return [i for i in scene["items"] if not i["hidden"]]
+
+
+def scene_text(scene):
+    """What the narrator and the parser are allowed to know about this place. Hidden items are left out."""
+    vis = visible_items(scene)
+    lines = [f"Place: {scene['location']}. {scene['summary']}"]
+    lines.append("Fixed features: " + (", ".join(scene["features"]) or "none"))
+    lines.append("Loose items: " + (", ".join(i["name"] + (f" ({i['desc']})" if i["desc"] else "") for i in vis) or "none"))
+    lines.append("People and creatures present: " + (", ".join(
+        n["name"] + (" (hostile)" if n["hostile"] else "") for n in scene["npcs"]) or "none"))
+    lines.append("Exits: " + (", ".join(f"{e['label']} (leads to {e['leads_to']})" for e in scene["exits"]) or "none"))
+    if scene.get("changes"):
+        lines.append("Changes since you were last here: " + "; ".join(scene["changes"]))
+    if scene.get("mood"):
+        lines.append("Mood of the people: " + scene["mood"])
+    return "\n".join(lines)
+
+
+def match_exit(scene, destination):
+    for e in scene["exits"]:
+        if tracker.name_match(destination, e["label"]) or tracker.name_match(destination, e["leads_to"]):
+            return e
+    return None
+
+
+def can_offer_quest(meta, state):
+    hubs = [h.lower() for h in meta.get("quest_hubs", [])]
+    scene = state["scene"]
+    blob = " ".join([state["location"], " ".join(scene["features"]), " ".join(n["desc"] + " " + n["name"] for n in scene["npcs"])]).lower()
+    return any(h in blob for h in hubs)

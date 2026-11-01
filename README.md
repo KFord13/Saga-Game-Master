@@ -1,0 +1,39 @@
+# SGM: Saga GameMaster (v0.5)
+
+A local text adventure for anime worlds. Python owns the truth (dice, inventory, quests, the scene,
+the world clock). The model only reads your input and describes what the engine already decided.
+
+## Install (once)
+    uv sync
+    bash scripts/install.sh        # the `sgm` command, the app-launcher entry, ~/.config/sgm/env
+    bash scripts/ollama-tune.sh    # optional but recommended: lets the 12k context fit your GPU
+    sgm migrate "/path/to/your/old/sgm-v03"   # bring over your card fixes and wiki downloads
+
+## Play
+    sgm                 the app            sgm --plain        the plain terminal version
+    sgm worlds | wiki ... | import-aid ... | refresh N | migrate OLD_DIR    tools
+
+In the app: type `/` for commands, Tab completes, up/down choose (or recall earlier inputs),
+Esc closes suggestions / shows the story instantly / jumps back to the latest, PgUp/PgDn scroll,
+ctrl+q quits. Hold Shift while dragging to select text (or set SGM_MOUSE=off).
+
+## How the game stays honest
+- Your text is read as one action. Fragments ("sword") are refused and cost nothing.
+- You can only take what is visible, use what you carry, talk to or attack who is present, and
+  travel through real exits or known places. Refusals never reach the narrator.
+- Scenes are generated once on arrival and saved. Hidden items stay hidden until a search roll.
+- New arrivals come from dice (encounters) and quests. Loot comes from a dice table.
+- While you are away, the world rolls its own events (attacks, fires, festivals). Coming back,
+  you see the damage, the mood, and who left.
+- Every narration is checked sentence by sentence; bad sentences are rewritten or deleted.
+- The narrator gets the scene, your inventory, your quests, the last 20 facts in full and a
+  day-by-day digest of everything older, all written by the engine, never by the narrator.
+
+## Settings (~/.config/sgm/env)
+SGM_MODEL, SGM_NUM_CTX (12288), SGM_AUDIT (rules|strict|names|off), SGM_DEBUG=1 (per-turn log),
+SGM_TYPEWRITER=off, SGM_TYPE_SPEED (450), SGM_MOUSE=off.
+
+## Tests
+    uv run python -m unittest discover -s tests -b       # offline: no Ollama, no internet
+
+See CHANGELOG.md for what changed, CLAUDE.md for the architecture, TASKS.md for what comes next.

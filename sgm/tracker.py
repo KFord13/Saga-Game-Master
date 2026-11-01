@@ -1,0 +1,164 @@
+"""Everything the game keeps track of: inventory, quests and the fact journal.
+
+All of this lives in the save's state, is changed only by engine code, and is shown to the
+narrator every turn, so the story can always refer back to it and never contradict it."""
+import re
+
+ARTICLES = {"a", "an", "the", "some", "my", "your", "his", "her", "their", "this", "that", "of"}
+
+
+def tokens(s):
+    out = []
+    for w in re.findall(r"[a-z0-9]+", (s or "").lower()):
+        if w in ARTICLES:
+            continue
+        if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+            w = w[:-1]
+        out.append(w)
+    return out
+
+
+def name_match(query, name):
+    a, b = set(tokens(query)), set(tokens(name))
+    return bool(a) and bool(b) and (a <= b or b <= a)
+
+
+def find(entries, query, key="name"):
+    """Find the entry whose name best matches the query (exact first, then word overlap)."""
+    q = tokens(query)
+    for e in entries:
+        if tokens(e[key]) == q and q:
+            return e
+    for e in entries:
+        if name_match(query, e[key]):
+            return e
+    return None
+
+
+def ensure_state(state):
+    """Add the tracking fields to saves made by older versions."""
+    state.setdefault("scene", None)
+    state.setdefault("quests", [])
+    state.setdefault("journal", [])
+    state.setdefault("quest_counter", 0)
+    state.setdefault("seeds", [])
+    state.setdefault("places", {})
+    state["player"].setdefault("inventory", [])
+    state["player"]["inventory"] = [i if isinstance(i, dict) else {"name": str(i), "qty": 1, "desc": ""}
+                                    for i in state["player"]["inventory"]]
+    return state
+
+
+# ---------------- inventory ----------------
+def add_item(inv, name, qty=1, desc=""):
+    have = find(inv, name)
+    if have and tokens(have["name"]) == tokens(name):
+        have["qty"] += qty
+    else:
+        inv.append({"name": name, "qty": qty, "desc": desc})
+
+
+def remove_item(inv, name, qty=1):
+    have = find(inv, name)
+    if not have or have["qty"] < qty:
+        return None
+    have["qty"] -= qty
+    if have["qty"] <= 0:
+        inv.remove(have)
+    return have
+
+
+def inventory_text(inv):
+    if not inv:
+        return "(empty)"
+    return "\n".join(f"- {i['name']}" + (f" x{i['qty']}" if i["qty"] > 1 else "")
+                     + (f": {i['desc']}" if i.get("desc") else "") for i in inv)
+
+
+# ---------------- journal ----------------
+def add_fact(state, text):
+    state["journal"].append({"clock": state["clock"], "text": text})
+    del state["journal"][:-200]
+
+
+def facts_text(state, n):
+    from .ui import fmt_clock
+    recent = state["journal"][-n:]
+    return "\n".join(f"- {fmt_clock(f['clock'])}: {f['text']}" for f in recent) or "(nothing has happened yet)"
+
+
+# ---------------- quests ----------------
+def active(state):
+    return [q for q in state["quests"] if q["status"] == "active"]
+
+
+def new_quest(state, title, giver, summary, objectives, reward_xp, location):
+    state["quest_counter"] += 1
+    q = {"id": state["quest_counter"], "title": title, "giver": giver, "summary": summary,
+         "location": location, "reward_xp": reward_xp, "status": "active",
+         "objectives": [dict(o, done=False) for o in objectives]}
+    state["quests"].append(q)
+    return q
+
+
+def progress(state, kind, target):
+    """Mark matching objectives done. 'reach' counts anywhere; kill/obtain/talk only count at
+    the quest's location. Returns (lines, completed_quests)."""
+    lines, completed = [], []
+    here = (state["location"] or "").lower()
+    for q in active(state):
+        for o in q["objectives"]:
+            if o["done"] or o["type"] != kind or not name_match(o["target"], target):
+                continue
+            if kind != "reach" and q["location"] and q["location"].lower() != here:
+                continue
+            o["done"] = True
+            lines.append(f"[QUEST] '{q['title']}': objective done: {o['text']}")
+        if all(o["done"] for o in q["objectives"]):
+            q["status"] = "completed"
+            completed.append(q)
+            lines.append(f"[QUEST COMPLETE] '{q['title']}' (reward: {q['reward_xp']} XP)")
+    return lines, completed
+
+
+def quests_text(state, only_active=True):
+    qs = active(state) if only_active else state["quests"]
+    if not qs:
+        return "(no quests)"
+    out = []
+    for q in qs:
+        out.append(f"{q['id']}. {q['title']} [{q['status']}] from {q['giver']}: {q['summary']}")
+        for o in q["objectives"]:
+            out.append(f"   [{'x' if o['done'] else ' '}] {o['text']}")
+    return "\n".join(out)
+
+
+# ---------------- places (for the world moving on while you are away) ----------------
+def place(state, name):
+    return state["places"].setdefault(name, {"last_visit": None, "scars": [], "mood": ""})
+
+
+# ---------------- story digest ----------------
+def story_digest(state, skip_last, limit):
+    """Older journal facts condensed day by day, newest days kept first when space runs out.
+    Built from the game's own facts, never from narration, so it cannot carry invented events."""
+    older = state["journal"][:-skip_last] if skip_last else list(state["journal"])
+    if not older:
+        return ""
+    days = []
+    for f in older:
+        day = f["clock"] // 1440 + 1
+        text = f["text"].rstrip(".")
+        if days and days[-1][0] == day:
+            days[-1][1].append(text)
+        else:
+            days.append((day, [text]))
+    lines, used = [], 0
+    for day, facts in reversed(days):
+        line = f"Day {day}: " + "; ".join(facts) + "."
+        if used + len(line) > limit:
+            lines.append("(earlier days omitted)")
+            break
+        lines.append(line)
+        used += len(line)
+    return "\n".join(reversed(lines))

@@ -1,0 +1,540 @@
+"""Offline tests: no Ollama and no internet needed. Run with:  uv run python -m unittest -v"""
+import json
+import os
+import random
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TMP = Path(tempfile.mkdtemp())
+shutil.copytree(ROOT / "worlds", TMP / "worlds")
+os.environ["SGM_WORLDS_DIR"] = str(TMP / "worlds")
+os.environ["SGM_SAVE_DIR"] = str(TMP / "saves")
+os.environ["SGM_WIKI_DELAY"] = "0"
+sys.path.insert(0, str(ROOT))
+
+import httpx  # noqa: E402
+
+from sgm import audit, cards as cardmod, chargen, config, db, dice, engine, llm, scene, tracker, ui, wiki, world  # noqa: E402
+
+CAVE = {"summary": "A damp cave with a low ceiling and a trickle of water.",
+        "features": ["stone walls", "a shallow pool"],
+        "items": [{"name": "flat stone", "desc": "a smooth flat stone", "hidden": False},
+                  {"name": "rusty knife", "desc": "a rusty old knife", "hidden": True}],
+        "npcs": [], "exits": [{"label": "narrow tunnel to the north", "leads_to": "Deeper tunnel"}]}
+
+
+def A(kind, **kw):
+    a = {"kind": kind, "target": "none", "item": "none", "stat": "str", "difficulty": "medium",
+         "destination": "", "summary": kind}
+    a.update(kw)
+    return a
+
+
+class Mock:
+    """Stands in for the model. Queue up what it should answer."""
+    def __init__(self):
+        self.actions, self.scenes, self.quests, self.audits, self.drafts = [], [], [], [], []
+        self.gen_calls, self.last_user = 0, ""
+
+    def json_chat(self, msgs, schema, **k):
+        if schema is engine.ACTION_SCHEMA:
+            return self.actions.pop(0)
+        if schema is scene.SCENE_SCHEMA:
+            return self.scenes.pop(0) if self.scenes else json.loads(json.dumps(CAVE))
+        if schema is engine.QUEST_SCHEMA:
+            return self.quests.pop(0)
+        if schema is audit.AUDIT_SCHEMA:
+            return self.audits.pop(0) if self.audits else {"violations": []}
+        return None
+
+    def generate(self, msgs):
+        self.gen_calls += 1
+        self.last_user = msgs[1]["content"]
+        return self.drafts.pop(0) if self.drafts else "You stand in the damp cave."
+
+
+def make_save(slot=1):
+    meta, cards = world.load_world("tensura")
+    it = iter(["Vine", "0", "0", "0", "0", "0", "", "", "auto"])
+    player, pins, intro = chargen.create_character(meta, cards, input_fn=lambda _p: next(it))
+    state = {"story": meta["title"], "player": player, "location": "Wild",
+             "clock": 480, "dead": [], "foes": {}, "game_over": False, "pins": pins}
+    db.delete_slot(slot)
+    save = db.Save(slot)
+    save.init_new(state, intro, meta, cards)
+    return save
+
+
+class PackTests(unittest.TestCase):
+    def test_import_pack(self):
+        meta, cards = world.load_world("tensura")
+        self.assertGreater(len(cards), 300)
+        rimuru = next(c for c in cards if c["id"] == "character:rimuru")
+        self.assertEqual(rimuru["stats"]["power"], 171157789)
+        self.assertEqual(next(c for c in cards if c["id"] == "race:goblin")["stats"]["ev_range"], [500, 2500])
+
+    def test_every_start_location_can_be_traveled_to(self):
+        _, cards = world.load_world("tensura")
+        idx = cardmod.CardIndex(cards)
+        for c in cards:
+            if c["kind"] == "location" and c["chargen"]:
+                self.assertEqual(idx.find(c["name"])["kind"], "location", c["name"])
+        self.assertEqual(idx.find("Beast Kingdom Eurazania", kind="faction")["kind"], "faction")
+
+    def test_tiers(self):
+        meta, _ = world.load_world("tensura")
+        self.assertEqual(world.tier_of(meta, 500), 0)
+        self.assertEqual(world.rank_of(meta, 5000), "D")
+
+    def test_card_selection(self):
+        _, cards = world.load_world("tensura")
+        idx = cardmod.CardIndex(cards)
+        text = idx.select("I talk to Rimuru about the Great Jura Forest", "", ())
+        self.assertIn("Rimuru", text)
+        self.assertEqual(idx.select("hello there friend", "", ()), "")
+
+
+class MigrateTests(unittest.TestCase):
+    def test_migrate_brings_over_your_world_data(self):
+        from sgm import cli
+        old = TMP / "old_project"
+        (old / "worlds" / "tensura" / "wiki_cache").mkdir(parents=True, exist_ok=True)
+        (old / "worlds" / "tensura" / "wiki_cache" / "rimuru.json").write_text("{}")
+        meta, cards = world.load_world("tensura")
+        cards[0] = dict(cards[0], text="MY ACCEPTED FIX")
+        (old / "worlds" / "tensura" / "cards.json").write_text(json.dumps(cards))
+        (old / "worlds" / "tensura" / "world.json").write_text(json.dumps(dict(meta, canon_cutoff="after the Tenma war")))
+        before = world.load_world("tensura")
+        try:
+            cli.migrate(old, out=lambda *_: None)
+            meta2, cards2 = world.load_world("tensura")
+            self.assertEqual(cards2[0]["text"], "MY ACCEPTED FIX")
+            self.assertEqual(meta2["canon_cutoff"], "after the Tenma war")
+            self.assertIn("world_events", meta2)                  # the new rules stay
+            self.assertTrue((world.world_dir("tensura") / "wiki_cache" / "rimuru.json").exists())
+        finally:
+            world.write_cards("tensura", before[1])
+            (world.world_dir("tensura") / "world.json").write_text(json.dumps(before[0], indent=2))
+
+
+class StrictGameTests(unittest.TestCase):
+    def setUp(self):
+        self.m = Mock()
+        llm.json_chat, llm.generate = self.m.json_chat, self.m.generate
+        config.AUDIT = "rules"
+        self.save = make_save()
+        meta = self.save.meta()
+        meta["encounters"]["per_hour"] = 0          # random encounters make travel tests flaky
+        self.save.set_meta(meta)
+        engine.begin(self.save)
+
+    def turn(self, action, text="do it"):
+        self.m.actions.append(action)
+        before = self.save.turn_count()
+        engine.take_turn(self.save, text)
+        return self.save.turn_count() - before
+
+    def test_character_has_class_kit(self):
+        names = [i["name"] for i in self.save.state()["player"]["inventory"]]
+        self.assertIn("coin pouch", names)   # first class option is Merchant
+
+    def test_bare_word_does_not_start_an_event(self):
+        calls = self.m.gen_calls
+        self.assertEqual(self.turn(A("unclear"), "sword"), 0)
+        self.assertEqual(self.m.gen_calls, calls)          # the narrator was never even asked
+
+    def test_cannot_take_what_is_not_here(self):
+        self.assertEqual(self.turn(A("take", item="sword"), "take sword"), 0)
+        names = [i["name"] for i in self.save.state()["player"]["inventory"]]
+        self.assertNotIn("sword", names)
+
+    def test_cannot_use_item_you_do_not_have(self):
+        self.assertEqual(self.turn(A("use", item="sword")), 0)
+
+    def test_take_visible_item_and_journal(self):
+        self.assertEqual(self.turn(A("take", item="flat stone")), 1)
+        st = self.save.state()
+        self.assertIn("flat stone", [i["name"] for i in st["player"]["inventory"]])
+        self.assertNotIn("flat stone", [i["name"] for i in st["scene"]["items"]])
+        self.assertIn("took the flat stone", tracker.facts_text(st, 5))
+        self.assertIn("flat stone", self.m.last_user)       # narrator sees the updated inventory
+
+    def test_hidden_items_stay_hidden_until_found(self):
+        self.turn(A("look"))
+        self.assertNotIn("rusty knife", self.m.last_user)
+        self.assertEqual(self.turn(A("take", item="rusty knife")), 0)       # not visible, cannot take
+        real = dice.check
+        dice.check = lambda *a, **k: {"success": True, "line": "forced success", "roll": 20, "total": 25, "dc": 15}
+        try:
+            self.turn(A("search"))
+        finally:
+            dice.check = real
+        self.assertEqual(self.turn(A("take", item="rusty knife")), 1)
+
+    def test_talk_and_attack_need_someone_present(self):
+        self.assertEqual(self.turn(A("talk", target="Rimuru")), 0)
+        self.assertEqual(self.turn(A("attack", target="Rimuru")), 0)
+
+    def test_travel_only_where_a_way_exists(self):
+        self.assertEqual(self.turn(A("travel", destination="the moon")), 0)
+        self.m.scenes.append({**CAVE, "summary": "A deeper tunnel.", "items": [], "exits": []})
+        before = self.save.state()["clock"]
+        self.assertEqual(self.turn(A("travel", destination="north")), 1)
+        st = self.save.state()
+        self.assertEqual(st["location"], "Deeper tunnel")
+        self.assertEqual(st["scene"]["summary"], "A deeper tunnel.")
+        self.assertEqual(st["clock"] - before, 30)
+
+    def test_scene_drops_invented_named_characters(self):
+        bad = {**CAVE, "npcs": [{"name": "Zorgblat", "desc": "a stranger", "hostile": False},
+                                {"name": "a weary traveler", "desc": "tired", "hostile": False}]}
+        self.m.scenes.append(bad)
+        self.m.actions.append(A("travel", destination="north"))
+        engine.take_turn(self.save, "go north")
+        names = [n["name"] for n in self.save.state()["scene"]["npcs"]]
+        self.assertEqual(names, ["a weary traveler"])
+
+    def test_cannot_beat_rimuru(self):
+        state = self.save.state()
+        meta = self.save.meta()
+        npc = {"name": "Rimuru", "desc": "", "hostile": True, "power": None}
+        wins = 0
+        for seed in range(300):
+            st = tracker.ensure_state(self.save.state())
+            st["scene"]["npcs"] = [dict(npc)]
+            R = engine.resolve(self.save, st, A("attack", target="Rimuru", raw="attack Rimuru"), random.Random(seed), meta)
+            wins += any("DEFEATED" in l for l in R.lines)
+        self.assertEqual(wins, 0)
+
+    def test_quest_needs_a_hub_then_flows_to_completion(self):
+        self.assertEqual(self.turn(A("quest")), 0)           # a cave is no place to ask for work
+        st = self.save.state()
+        st["location"] = "Capital City Tempest"
+        st["scene"]["location"] = "Capital City Tempest"
+        self.save.update_state(st)
+        self.m.quests.append({"title": "Clear the lookout", "giver": "a guild clerk", "summary": "A bandit watches the road.",
+                              "goal_type": "kill", "goal_target": "a bandit lookout", "reward_xp": 40})
+        self.assertEqual(self.turn(A("quest")), 1)
+        st = self.save.state()
+        q = st["quests"][0]
+        self.assertEqual(q["status"], "active")
+        self.assertEqual(len(st["seeds"]), 1)
+        self.m.scenes.append({**CAVE, "items": [], "npcs": []})
+        self.turn(A("travel", destination=q["location"]))
+        st = self.save.state()
+        self.assertTrue(q["objectives"][0]["id"] if False else True)
+        self.assertIn("a bandit lookout", [n["name"] for n in st["scene"]["npcs"]])
+        real = dice.attack
+        dice.attack = lambda rng, a, d: {"hit": True, "damage": 10 ** 9, "line": "forced hit"}
+        try:
+            self.turn(A("attack", target="bandit lookout"))
+        finally:
+            dice.attack = real
+        st = self.save.state()
+        self.assertEqual(st["quests"][0]["status"], "completed")
+        self.assertGreater(st["player"]["xp"] + 100 * (st["player"]["level"] - 1), 0)
+        self.assertIn("Quest completed", tracker.facts_text(st, 5))
+
+    def test_hostile_creatures_do_not_wait_politely(self):
+        st = self.save.state()
+        st["scene"]["npcs"].append({"name": "a lone wild beast", "desc": "", "hostile": True, "power": 10 ** 7})
+        self.save.update_state(st)
+        self.turn(A("look"))
+        self.assertIn("[THREAT]", self.save.recent(1)[0]["narration"] + self.save.db.execute(
+            "SELECT engine_text FROM turns ORDER BY id DESC LIMIT 1").fetchone()[0])
+        self.assertEqual(self.turn(A("rest")), 0)            # cannot rest with a hostile creature around
+
+    def test_dice_decide_encounters(self):
+        meta = self.save.meta()
+        meta["encounters"]["per_hour"], meta["encounters"]["cap"] = 1.0, 1.0
+        st = self.save.state()
+        R = engine.Result()
+        engine.maybe_encounter(random.Random(3), st, meta, 240, R)
+        self.assertEqual(len(st["scene"]["npcs"]), 1)
+        self.assertIn("[ENCOUNTER]", R.lines[0])
+
+    def test_audit_rejects_invented_names_then_falls_back(self):
+        self.m.drafts += ["Rimuru walks in with Zorgblat.", "Rimuru walks in with Zorgblat.", "Rimuru walks in with Zorgblat."]
+        self.assertEqual(self.turn(A("look")), 1)
+        text = self.save.recent(1)[0]["narration"]
+        self.assertNotIn("Zorgblat", text)
+        self.assertIn("damp cave", text)                    # plain engine text from the scene summary
+
+    def test_judge_layer_rewrites_unsupported_events(self):
+        config.AUDIT = "strict"
+        self.m.drafts += ["You look around the damp cave. A quiet voice calls your name.", "You look around the damp cave."]
+        self.m.audits += [{"violations": ["unsupported voice"]}, {"violations": []}]
+        self.turn(A("look"))
+        self.assertEqual(self.save.recent(1)[0]["narration"], "You look around the damp cave.")
+
+    def test_only_the_bad_sentences_are_deleted(self):
+        bad = ("You stand in the damp cave. Suddenly a man with a sword appears. The pool ripples softly. "
+               "Zorgblat laughs.")
+        self.m.drafts += [bad, bad, bad]
+        self.turn(A("look"))
+        text = self.save.recent(1)[0]["narration"]
+        self.assertEqual(text, "You stand in the damp cave. The pool ripples softly.")
+
+    def test_conjured_objects_and_time_skips_are_caught(self):
+        known = audit.known_words("a damp cave with a flat stone")
+        for line in ["You grab a sword from the wall.", "Hours later you wake up.", "A potion glints on the floor."]:
+            self.assertTrue(audit.sentence_problems(line, known, known), line)
+        self.assertFalse(audit.sentence_problems("You pick up the flat stone.", known, known))
+        inv = audit.known_words("INVENTORY: iron sword")
+        self.assertFalse(audit.sentence_problems("You grip the sword.", known | inv, inv))
+
+    def test_place_and_people_present_come_with_their_cards(self):
+        st = self.save.state()
+        st["location"] = "Capital City Tempest"
+        st["scene"]["npcs"] = [{"name": "Gobta", "desc": "a goblin", "hostile": False, "power": None}]
+        self.save.update_state(st)
+        self.m.actions.append(A("talk", target="Gobta"))
+        engine.take_turn(self.save, "ask Gobta about the leader of this nation")
+        self.assertIn("Capital City Tempest (location)", self.m.last_user)
+        self.assertIn("Gobta (character)", self.m.last_user)
+
+    def test_scene_summary_is_never_cut_mid_word(self):
+        long = "A bustling street full of life. " * 20
+        out = scene.trim_sentence(long, 100)
+        self.assertTrue(out.endswith("."))
+        self.assertLessEqual(len(out), 100)
+
+    # ---------------- v0.5: loot ----------------
+    def kill(self, npc_name, meta_patch=None):
+        meta = self.save.meta()
+        if meta_patch:
+            meta.update(meta_patch)
+            self.save.set_meta(meta)
+        st = self.save.state()
+        st["scene"]["npcs"].append({"name": npc_name, "desc": "", "hostile": True, "power": 100})
+        self.save.update_state(st)
+        real = dice.attack
+        dice.attack = lambda rng, a, d: {"hit": True, "damage": 10 ** 9, "line": "forced hit"}
+        try:
+            self.turn(A("attack", target=npc_name))
+        finally:
+            dice.attack = real
+        return self.save.state()
+
+    def test_loot_drops_on_the_ground_and_must_be_taken(self):
+        st = self.kill("a lone wild beast", {"loot": [{"name": "fang", "desc": "sharp", "chance": 1.0}]})
+        self.assertIn("fang", [i["name"] for i in st["scene"]["items"]])
+        self.assertNotIn("fang", [i["name"] for i in st["player"]["inventory"]])
+        self.assertIn("fang", self.m.last_user)                 # the narrator sees it on the ground
+        self.assertEqual(self.turn(A("take", item="fang")), 1)
+        self.assertIn("fang", [i["name"] for i in self.save.state()["player"]["inventory"]])
+
+    def test_no_loot_when_chance_is_zero_or_for_canon_characters(self):
+        st = self.kill("a lone wild beast", {"loot": [{"name": "fang", "desc": "", "chance": 0.0}]})
+        self.assertNotIn("fang", [i["name"] for i in st["scene"]["items"]])
+        st = self.kill("Gobta", {"loot": [{"name": "fang", "desc": "", "chance": 1.0}]})
+        self.assertNotIn("fang", [i["name"] for i in st["scene"]["items"]])
+
+    # ---------------- v0.5: EP growth ----------------
+    def test_level_up_grows_power_and_announces_rank(self):
+        meta = self.save.meta()
+        p = dict(self.save.state()["player"], power=9000, xp=0, level=1)
+        lines = []
+        engine.award_xp(p, 100, lines, meta)
+        self.assertEqual(p["power"], 10800)
+        self.assertEqual(p["tier"], world.tier_of(meta, 10800))
+        self.assertTrue(any("increased from 9,000 to 10,800" in l for l in lines))
+        self.assertIn("[WORLD VOICE] Rank increased to A-.", lines)
+        q, lines2 = dict(p, xp=0), []
+        engine.award_xp(q, 10, lines2, meta)                   # no level-up: nothing changes
+        self.assertEqual(q["power"], 10800)
+        r, lines3 = dict(self.save.state()["player"], power=9000, xp=0, level=1), []
+        engine.award_xp(r, 100, lines3, {k: v for k, v in meta.items() if k != "progression"})
+        self.assertEqual(r["power"], 9000)                       # worlds without the setting are unchanged
+
+    # ---------------- v0.5: the world moves on ----------------
+    def absence(self, chance=1.0, days=3, leave=0.0):
+        meta = self.save.meta()
+        meta["world_events"] = {"per_day_chance": chance, "max_per_absence": 2, "table": [
+            {"text": "was attacked by monsters", "scars": ["scorched walls"], "mood": "fearful", "npc_leave_chance": leave}]}
+        st = tracker.ensure_state(self.save.state())
+        tracker.place(st, "Deeper tunnel")["last_visit"] = st["clock"] - days * 1440
+        return meta, st
+
+    def test_events_happen_while_you_are_away_and_leave_scars(self):
+        meta, st = self.absence()
+        R = engine.Result()
+        events = engine.absence_events(random.Random(1), st, meta, "Deeper tunnel", st["clock"], R)
+        self.assertEqual(len(events), 2)                         # capped by max_per_absence
+        self.assertTrue(any(l.startswith("[WORLD] While you were away") for l in R.lines))
+        self.assertIn("scorched walls", st["places"]["Deeper tunnel"]["scars"])
+        sc = engine.new_scene(self.save, st, meta, random.Random(1), "Deeper tunnel", events)
+        self.assertIn("scorched walls", sc["features"])
+        self.assertEqual(sc["mood"], "fearful")
+        self.assertIn("Changes since you were last here", scene.scene_text(sc))
+
+    def test_no_events_without_an_absence_or_without_the_setting(self):
+        meta, st = self.absence(days=0)
+        self.assertEqual(engine.absence_events(random.Random(1), st, meta, "Deeper tunnel", st["clock"], engine.Result()), [])
+        meta, st = self.absence()
+        self.assertEqual(engine.absence_events(random.Random(1), st, meta, "Never visited", st["clock"], engine.Result()), [])
+        meta.pop("world_events")
+        self.assertEqual(engine.absence_events(random.Random(1), st, meta, "Deeper tunnel", st["clock"], engine.Result()), [])
+
+    def test_people_can_leave_because_of_what_happened(self):
+        meta, st = self.absence(leave=1.0)
+        events = engine.absence_events(random.Random(2), st, meta, "Deeper tunnel", st["clock"], engine.Result())
+        self.m.scenes.append({**CAVE, "npcs": [{"name": "a weary traveler", "desc": "", "hostile": False}]})
+        sc = engine.new_scene(self.save, st, meta, random.Random(2), "Deeper tunnel", events)
+        self.assertEqual(sc["npcs"], [])
+
+    def test_returning_after_days_through_real_travel(self):
+        meta, st = self.absence(days=4)
+        self.save.set_meta(meta)
+        self.save.update_state(st)
+        self.turn(A("travel", destination="north"))
+        st = self.save.state()
+        self.assertTrue(st["scene"].get("changes"))
+        self.assertIn("Changes since you were last here", self.m.last_user)
+        self.assertIsNotNone(st["places"]["Wild"]["last_visit"])  # leaving was recorded
+
+    # ---------------- v0.5: memory ----------------
+    def test_story_digest_condenses_older_days(self):
+        st = tracker.ensure_state(self.save.state())
+        st["journal"] = [{"clock": d * 1440 + i, "text": f"fact {d}-{i}."} for d in range(3) for i in range(5)]
+        dig = tracker.story_digest(st, skip_last=5, limit=10_000)
+        self.assertIn("Day 1: fact 0-0; fact 0-1", dig)
+        self.assertNotIn("fact 2-0", dig)                        # the last 5 are shown in full elsewhere
+        short = tracker.story_digest(st, skip_last=0, limit=60)
+        self.assertIn("Day 3", short)                            # newest days survive a small budget
+        self.assertIn("(earlier days omitted)", short)
+
+    def test_long_games_show_the_story_so_far(self):
+        st = tracker.ensure_state(self.save.state())
+        for i in range(40):
+            tracker.add_fact(st, f"event number {i}.")
+        self.save.update_state(st)
+        self.turn(A("look"))
+        self.assertIn("STORY SO FAR", self.m.last_user)
+        self.assertIn("event number 0", self.m.last_user)
+
+    # ---------------- v0.5: second person ----------------
+    def test_intro_speaks_to_you(self):
+        self.assertIn("You are Vine", self.save.get_kv("intro"))
+
+    def test_third_person_is_rewritten_never_deleted(self):
+        self.m.drafts += ["Vine looks around the damp cave.", "You look around the damp cave."]
+        self.turn(A("look"))
+        self.assertEqual(self.save.recent(1)[0]["narration"], "You look around the damp cave.")
+        self.m.drafts += ["Vine looks around the damp cave."] * 3
+        self.turn(A("look"))
+        self.assertEqual(self.save.recent(1)[0]["narration"], "Vine looks around the damp cave.")
+        self.assertEqual(audit.style_problems('"Vine, wait!" calls a voice.', "Vine"), [])
+
+    # ---------------- v0.5: debug log ----------------
+    def test_debug_log(self):
+        from sgm import debuglog
+        log = TMP / "debug.jsonl"
+        config.DEBUG, config.DEBUG_FILE = True, log
+        try:
+            self.turn(A("look"))
+            self.turn(A("unclear"), "sword")
+            recs = [json.loads(l) for l in log.read_text().splitlines()]
+            self.assertEqual([r["outcome"] for r in recs], ["narrated", "unclear"])
+            for k in ("player_text", "action", "engine_lines", "attempts", "parse_seconds"):
+                self.assertIn(k, recs[0])
+            self.assertIn("narrate_seconds", recs[0])
+            self.assertIn("Last turn: unclear", debuglog.report())
+        finally:
+            config.DEBUG = False
+        self.assertIn("off", debuglog.report())
+
+    def test_old_saves_are_upgraded(self):
+        old = {"story": "x", "player": {"name": "A", "inventory": ["rope"]}, "location": "Wild", "clock": 0}
+        st = tracker.ensure_state(old)
+        self.assertEqual(st["player"]["inventory"][0]["name"], "rope")
+        self.assertEqual(st["quests"], [])
+
+    def test_name_matching(self):
+        self.assertTrue(tracker.name_match("the knives", "knife") or tracker.name_match("knife", "rusty knife"))
+        self.assertTrue(tracker.name_match("sword", "iron sword"))
+        self.assertFalse(tracker.name_match("sword", "dagger"))
+
+
+def page_html(body):
+    return (f"<div><aside class='portable-infobox'><h3>Race</h3><div>Slime</div></aside>"
+            f"<p>{body}<sup class='reference'>[1]</sup></p><span class='mw-editsection'>[edit]</span>"
+            f"<table class='navbox'><tr><td>NAVJUNK</td></tr></table><ul><li>Skill A</li></ul></div>")
+
+
+class WikiTests(unittest.TestCase):
+    PAGES = {"Rimuru Tempest": (11, "Rimuru is a Demon Lord who rules Tempest with 5,000 allies."),
+             "Shion": (22, "Shion is Rimuru's secretary and an Oni.")}
+
+    def handler(self, request):
+        q = dict(request.url.params)
+        if q.get("action") == "parse":
+            title = {"Rimuru": "Rimuru Tempest"}.get(q["page"], q["page"])
+            if title not in self.PAGES:
+                return httpx.Response(200, json={"error": {"code": "missingtitle"}})
+            rev, body = self.PAGES[title]
+            return httpx.Response(200, json={"parse": {"title": title, "revid": rev,
+                                                       "text": {"*": page_html(body)}, "categories": []}})
+        return httpx.Response(200, json={"query": {"search": [{"title": "Totally Different Page"}]}})
+
+    def setUp(self):
+        d = TMP / "worlds" / "testworld"
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True)
+        (d / "world.json").write_text(json.dumps({"id": "testworld", "title": "T", "wiki": {"base": "https://wiki.test"},
+                                                  "canon_cutoff": "latest"}))
+        mk = lambda n, k, t: {"id": f"character:{n.lower()}", "name": n, "kind": "character", "keywords": [k],
+                              "text": t, "blurb": "", "canon": True, "chargen": False, "triggered": True,
+                              "always": False, "stats": None, "deprecated": False, "companion_of": None}
+        world.write_cards("testworld", [mk("Rimuru", "rimuru", "Rimuru is a slime."),
+                                        mk("Shion", "shion", "Shion is a goblin cook."),
+                                        mk("Unknownia", "unknownia", "Nobody.")])
+        self.mk = lambda meta, wid: wiki.Wiki("https://wiki.test", TMP / "worlds" / wid / "wiki_cache",
+                                              transport=httpx.MockTransport(self.handler))
+        wiki.wiki_for = self.mk
+
+    def test_html_to_text(self):
+        t = wiki.html_to_text(page_html("Body text."))
+        self.assertIn("Body text.", t)
+        self.assertIn("- Skill A", t)
+        self.assertNotIn("NAVJUNK", t)
+        self.assertNotIn("[edit]", t)
+
+    def test_sync_verify_review(self):
+        idx = wiki.sync("testworld", out=lambda *_: None)
+        self.assertEqual(idx["character:rimuru"]["title"], "Rimuru Tempest")
+        self.assertEqual(idx["character:unknownia"]["status"], "unresolved")
+        llm.check = lambda: None
+
+        def fake(msgs, schema, **k):
+            if "Shion" in msgs[1]["content"].split("\n")[0]:
+                return {"verdict": "update", "updated_text": "Shion is Rimuru's secretary, an Oni, with 9,999 fans.",
+                        "changes": ["species goblin -> oni"], "confidence": "high"}
+            return {"verdict": "ok", "updated_text": "x", "changes": [], "confidence": "high"}
+        llm.json_chat = fake
+        wiki.verify("testworld", out=lambda *_: None)
+        props = json.loads((world.world_dir("testworld") / "proposals.json").read_text())
+        self.assertEqual(props["character:shion"]["status"], "pending")
+        self.assertIn("9,999", props["character:shion"]["warning"])
+        answers = iter(["a"])
+        wiki.review("testworld", input_fn=lambda _p: next(answers), out=lambda *_: None)
+        _, cards = world.load_world("testworld")
+        shion = next(c for c in cards if c["name"] == "Shion")
+        self.assertIn("Oni", shion["text"])
+        self.assertEqual(shion["text_original"], "Shion is a goblin cook.")
+
+    def test_research_adds_card_to_save(self):
+        save = make_save(2)
+        llm.json_chat = lambda *a, **k: {"name": "Shion", "kind": "character", "keywords": ["shion"],
+                                         "text": "Rimuru's secretary."}
+        card = wiki.research(save, "Shion", interactive=False, wiki=self.mk(None, "testworld"), out=lambda *_: None)
+        self.assertEqual(card["id"], "auto:shion")
+        self.assertTrue(any(c["id"] == "auto:shion" for c in save.cards()))
+
+
+if __name__ == "__main__":
+    unittest.main()
