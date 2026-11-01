@@ -517,6 +517,73 @@ class StrictGameTests(unittest.TestCase):
         self.assertNotIn("copper coins", [i["name"] for i in st["scene"]["items"]])   # coins are not an item
         self.assertIn(f"purse: {before + 5} coins", self.m.last_user)
 
+    # ---------------- v0.6: evolutions ----------------
+    def evo_world(self, **needs):
+        meta = self.save.meta()                  # the test character is a Giant with 80,000 EP
+        meta["evolutions"] = {"giant": [{"to": "Greater Giant", "min_power": 100000, "power_mult": 2.0,
+                                         "skill": "Giant's Strength", **needs}]}
+        self.save.set_meta(meta)
+        return meta
+
+    def engine_text(self):
+        return self.save.db.execute("SELECT engine_text FROM turns ORDER BY id DESC LIMIT 1").fetchone()[0]
+
+    def give(self, **player):
+        st = self.save.state()
+        inv = player.pop("items", [])
+        st["player"].update(player)
+        st["player"]["inventory"] += [{"name": n, "qty": 1, "desc": ""} for n in inv]
+        self.save.update_state(st)
+
+    def test_evolution_is_offered_once_you_qualify(self):
+        self.evo_world(requires_item="magic stone")
+        self.turn(A("look"))
+        self.assertNotIn("evolution", self.engine_text())                 # 80,000 EP is not enough
+        self.give(power=120000, items=["stone"])
+        self.turn(A("look"))
+        self.assertNotIn("evolution", self.engine_text())                 # a plain stone is not a magic stone
+        self.give(items=["magic stone"])
+        self.turn(A("look"))
+        self.assertIn("[WORLD VOICE] The conditions for evolution into Greater Giant have been met", self.engine_text())
+        self.assertEqual(self.save.state()["evolution_offer"], ["Greater Giant"])
+        self.turn(A("look"))
+        self.assertNotIn("evolution", self.engine_text())                 # said once, not every turn
+
+    def test_evolving_changes_race_power_and_skills(self):
+        meta = self.evo_world(requires_item="magic stone")
+        self.assertEqual(self.turn(A("evolve")), 0)                       # not qualified: refused
+        self.assertEqual(self.save.state()["player"]["race"], "Giant")
+        self.give(power=120000, items=["magic stone"])
+        self.assertEqual(self.turn(A("evolve", target="Greater Giant")), 1)
+        p = self.save.state()["player"]
+        self.assertEqual((p["race"], p["power"]), ("Greater Giant", 240000))
+        self.assertEqual(p["tier"], world.tier_of(meta, 240000))
+        self.assertIn("Giant's Strength", p["techniques"])
+        self.assertIsNone(tracker.find_exact(p["inventory"], "magic stone"))     # used up
+        text = self.engine_text()
+        self.assertIn("[WORLD VOICE] Evolution complete. Race: Giant -> Greater Giant.", text)
+        self.assertIn("[WORLD VOICE] Existence Value increased from 120,000 to 240,000.", text)
+        self.assertIn("[WORLD VOICE] Skill acquired: Giant's Strength.", text)
+        self.assertIn("a Greater Giant", self.m.last_user)                # the narrator only describes it
+        self.assertIn("Skills: Giant's Strength", self.m.last_user)
+        self.assertIn("evolved from Giant into Greater Giant", tracker.facts_text(self.save.state(), 5))
+        self.assertEqual(self.turn(A("evolve")), 0)                       # nothing further is defined
+
+    def test_evolution_can_need_completed_quests(self):
+        self.evo_world(requires_quest=2)
+        done = lambda i: {"id": i, "title": f"job {i}", "giver": "a clerk", "summary": "", "status": "completed",
+                          "objectives": []}
+        self.give(power=120000)
+        st = self.save.state()
+        st["quests"] = [done(1)]
+        self.save.update_state(st)
+        self.assertEqual(self.turn(A("evolve")), 0)                       # one quest done, two needed
+        st = self.save.state()
+        st["quests"].append(done(2))
+        self.save.update_state(st)
+        self.assertEqual(self.turn(A("evolve")), 1)
+        self.assertEqual(self.save.state()["player"]["race"], "Greater Giant")
+
     def test_old_saves_are_upgraded(self):
         old = {"story": "x", "player": {"name": "A", "inventory": ["rope"]}, "location": "Wild", "clock": 0}
         st = tracker.ensure_state(old)

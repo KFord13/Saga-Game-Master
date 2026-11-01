@@ -98,6 +98,8 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
         app.ctx.update(wares=["healing potion"], sellable=["fang"])
         self.assertIn("buy the healing potion", first("buy"))
         self.assertIn("sell the fang", first("sell"))
+        app.ctx.update(evolve=["Hobgoblin"])
+        self.assertEqual(first("evo"), ["evolve into Hobgoblin"])
         self.assertEqual(first(""), [])
 
     async def test_tab_completes_and_enter_runs_the_highlighted_choice(self):

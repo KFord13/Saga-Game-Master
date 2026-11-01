@@ -191,7 +191,7 @@ class SGMApp(App):
         self.last_perf = ""
         self.sugg, self.sel, self.sel_explicit = [], 0, False
         self.ctx = {"items": [], "npcs": [], "exits": [], "inventory": [], "hub": False, "cards": [],
-                    "wares": [], "sellable": []}
+                    "wares": [], "sellable": [], "evolve": []}
         self._cards_world = None
         self._queue = collections.deque()  # widgets waiting to be shown, in order
         self._typing = None                # the line currently typing itself out
@@ -487,6 +487,7 @@ class SGMApp(App):
         self.ctx["npcs"] = [n["name"] for n in sc.get("npcs", [])]
         self.ctx["exits"] = [e["label"] for e in sc.get("exits", [])]
         self.ctx["inventory"] = [i["name"] if isinstance(i, dict) else str(i) for i in state["player"].get("inventory", [])]
+        self.ctx["evolve"] = list(state.get("evolution_offer") or [])
         try:
             from . import scene as scene_mod, tracker
             self.ctx["hub"] = bool(sc) and scene_mod.can_offer_quest(meta, state)
@@ -531,6 +532,7 @@ class SGMApp(App):
         options += [(f"use the {i}", "you carry it") for i in self.ctx["inventory"]]
         options += [(f"buy the {w}", "for sale here") for w in self.ctx["wares"]]
         options += [(f"sell the {i}", "the trader buys it") for i in self.ctx["sellable"]]
+        options += [(f"evolve into {e}", "the World Voice offers it") for e in self.ctx["evolve"]]
         words = v.split()
         starts = lambda w, opt: any(ow.startswith(w) for ow in opt.lower().split())
         hits = [o for o in options if o[0].startswith(v) or all(starts(w, o[0]) for w in words)]

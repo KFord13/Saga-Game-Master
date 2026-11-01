@@ -23,16 +23,15 @@ def name_match(query, name):
     return bool(a) and bool(b) and (a <= b or b <= a)
 
 
+def find_exact(entries, query, key="name"):
+    """The entry with exactly the same words (so "stone" never counts as "magic stone")."""
+    q = tokens(query)
+    return next((e for e in entries if q and tokens(e[key]) == q), None)
+
+
 def find(entries, query, key="name"):
     """Find the entry whose name best matches the query (exact first, then word overlap)."""
-    q = tokens(query)
-    for e in entries:
-        if tokens(e[key]) == q and q:
-            return e
-    for e in entries:
-        if name_match(query, e[key]):
-            return e
-    return None
+    return find_exact(entries, query, key) or next((e for e in entries if name_match(query, e[key])), None)
 
 
 def ensure_state(state):

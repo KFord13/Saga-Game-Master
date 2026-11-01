@@ -9,6 +9,12 @@ Game
   `price_list`; traders pay half the listed price and only buy what is on the list. Bought items
   keep their effect (a healing potion heals when you use it). No trader, not for sale, or not
   enough coins: refused, no time passes. Autocomplete offers what is for sale and what you can sell.
+- Evolutions (world.json `evolutions`, per race): each entry has `to`, `min_power`, and optionally
+  `requires_item` (an exact item you carry, used up), `requires_quest` (a number of completed
+  quests), `power_mult` and `skill`. The World Voice tells you once when you qualify; type
+  `evolve` to accept. Race, power, rank and skills change in the engine; the narrator only describes
+  it. Without the conditions, `evolve` is refused and tells you what each evolution needs.
+- The narrator now sees your skills.
 
 ## 0.5.0
 Game

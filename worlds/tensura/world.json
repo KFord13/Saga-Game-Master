@@ -320,5 +320,143 @@
       "desc": "a small crystal holding a trace of magicules",
       "price": 120
     }
-  ]
+  ],
+  "evolutions": {
+    "Goblin": [
+      {
+        "to": "Hobgoblin",
+        "min_power": 2500,
+        "requires_item": "magic stone",
+        "power_mult": 2.0,
+        "skill": "Thought Communication"
+      }
+    ],
+    "Slime": [
+      {
+        "to": "Demon Slime",
+        "min_power": 10000,
+        "requires_item": "magic stone",
+        "power_mult": 3.0,
+        "skill": "Magic Sense"
+      }
+    ],
+    "Orc": [
+      {
+        "to": "High Orc",
+        "min_power": 7000,
+        "requires_quest": 1,
+        "power_mult": 2.0,
+        "skill": "Self-Regeneration"
+      }
+    ],
+    "Lizardman": [
+      {
+        "to": "Dragonewt",
+        "min_power": 7000,
+        "requires_item": "magic stone",
+        "power_mult": 2.5,
+        "skill": "Dragon Wings"
+      }
+    ],
+    "Ogre": [
+      {
+        "to": "Kijin",
+        "min_power": 10000,
+        "requires_quest": 2,
+        "power_mult": 3.0,
+        "skill": "Magic Sense"
+      }
+    ],
+    "Harpy": [
+      {
+        "to": "Harpy Queen",
+        "min_power": 10000,
+        "requires_quest": 2,
+        "power_mult": 2.0,
+        "skill": "Wind Manipulation"
+      }
+    ],
+    "Human": [
+      {
+        "to": "Sage",
+        "min_power": 20000,
+        "requires_quest": 3,
+        "power_mult": 2.0,
+        "skill": "Thought Acceleration"
+      }
+    ],
+    "High Elf": [
+      {
+        "to": "Sage",
+        "min_power": 20000,
+        "requires_quest": 3,
+        "power_mult": 2.0,
+        "skill": "Thought Acceleration"
+      }
+    ],
+    "Dwarf": [
+      {
+        "to": "Sage",
+        "min_power": 13000,
+        "requires_quest": 3,
+        "power_mult": 2.0,
+        "skill": "Thought Acceleration"
+      }
+    ],
+    "Vampire": [
+      {
+        "to": "Overcomer",
+        "min_power": 100000,
+        "requires_item": "magic stone",
+        "requires_quest": 2,
+        "power_mult": 2.0,
+        "skill": "Sunlight Resistance"
+      }
+    ],
+    "Lycanthrope": [
+      {
+        "to": "Divine Beast",
+        "min_power": 100000,
+        "requires_quest": 3,
+        "power_mult": 3.0,
+        "skill": "Beastification"
+      }
+    ],
+    "Demon": [
+      {
+        "to": "Greater Daemon",
+        "min_power": 45000,
+        "requires_quest": 2,
+        "power_mult": 2.0,
+        "skill": "Spiritual Body"
+      }
+    ],
+    "Insect": [
+      {
+        "to": "Insectar",
+        "min_power": 25000,
+        "requires_item": "magic stone",
+        "power_mult": 2.0,
+        "skill": "Hardened Carapace"
+      }
+    ],
+    "Angel": [
+      {
+        "to": "Seraphim",
+        "min_power": 100000,
+        "requires_quest": 3,
+        "power_mult": 3.0,
+        "skill": "Holy Light"
+      }
+    ],
+    "Giant": [
+      {
+        "to": "Greater Giant",
+        "min_power": 800000,
+        "requires_quest": 3,
+        "power_mult": 2.0,
+        "skill": "Giant's Strength"
+      }
+    ]
+  }
 }

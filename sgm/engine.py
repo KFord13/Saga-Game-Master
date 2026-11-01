@@ -20,7 +20,7 @@ from . import audit, config, debuglog, dice, llm, scene, tracker, ui, wiki, worl
 
 OPENING = "[The story begins.]"
 TIME_COST = {"attack": 5, "check": 10, "talk": 10, "travel": 240, "rest": 480, "search": 20, "look": 1,
-             "take": 1, "drop": 1, "use": 1, "quest": 15, "buy": 5, "sell": 5, "other": 10}
+             "take": 1, "drop": 1, "use": 1, "quest": 15, "buy": 5, "sell": 5, "evolve": 60, "other": 10}
 SELL_RATE = 0.5      # traders pay half the listed price
 KINDS = list(TIME_COST) + ["unclear"]
 
@@ -50,6 +50,7 @@ kind:
  take = pick up an item   drop = put an item down   use = use or consume an item the player holds
  quest = ask for work, a job or a quest
  buy = buy an item from the trader here   sell = sell an item the player holds to the trader here
+ evolve = accept an evolution (target: the race to evolve into, if named)
  other = a harmless act that fits nothing else
  unclear = a fragment or bare noun with no clear intent, a question about the game, or anything you cannot turn into one action
 Examples: "sword" -> unclear | "north" -> travel, destination "north" | "i look around" -> look | "grab the knife" -> take, item "knife" | "ask the guard about the road" -> talk, target "guard" | "i punch the wolf" -> attack, target "wolf" | "i buy a potion" -> buy, item "potion" | "i become a god" -> other, difficulty impossible
@@ -104,12 +105,25 @@ def looks_like_name(text, target):
     return bool(m) and m.group(0)[:1].isupper()
 
 
+def grow_power(p, meta, new_power, lines):
+    """Set the player's power; the World Voice announces the increase and any new rank."""
+    pw = meta.get("power", {})
+    old_power, old_rank = p["power"], world.rank_of(meta, p["power"])
+    p["power"] = new_power
+    if pw.get("mode") == "log":
+        p["tier"] = world.tier_of(meta, p["power"])
+    unit = pw.get("unit_name") or pw.get("unit", "Power")
+    lines.append(f"[WORLD VOICE] {unit} increased from {old_power:,} to {p['power']:,}.")
+    new_rank = world.rank_of(meta, p["power"])
+    if new_rank and new_rank != old_rank:
+        lines.append(f"[WORLD VOICE] Rank increased to {new_rank}.")
+
+
 def award_xp(p, amount, lines, meta=None):
     """Give XP and handle level-ups. In worlds with a `progression` setting, each level-up also
     multiplies the player's power (EP) and the World Voice announces it."""
     meta = meta or {}
     growth = (meta.get("progression") or {}).get("power_growth_per_level")
-    pw = meta.get("power", {})
     p["xp"] += amount
     lines.append(f"[XP] +{amount} XP.")
     while p["xp"] >= 100 * p["level"]:
@@ -120,15 +134,43 @@ def award_xp(p, amount, lines, meta=None):
         p["hp"] += hp_gain
         lines.append(f"[LEVEL UP] {p['name']} is now level {p['level']} (+{hp_gain} max HP).")
         if growth and p.get("power"):
-            old_power, old_rank = p["power"], world.rank_of(meta, p["power"])
-            p["power"] = int(p["power"] * growth)
-            if pw.get("mode") == "log":
-                p["tier"] = world.tier_of(meta, p["power"])
-            unit = pw.get("unit_name") or pw.get("unit", "Power")
-            lines.append(f"[WORLD VOICE] {unit} increased from {old_power:,} to {p['power']:,}.")
-            new_rank = world.rank_of(meta, p["power"])
-            if new_rank and new_rank != old_rank:
-                lines.append(f"[WORLD VOICE] Rank increased to {new_rank}.")
+            grow_power(p, meta, int(p["power"] * growth), lines)
+
+
+# ---------------------------------------------------------------- evolutions
+def race_evolutions(state, meta):
+    """The world's evolutions for the player's current race (world.json `evolutions`, keyed by race)."""
+    table = {k.lower(): v for k, v in (meta.get("evolutions") or {}).items()}
+    return [e for e in table.get(state["player"]["race"].lower(), []) if e.get("to")]
+
+
+def qualifies(state, e):
+    """min_power, an exact item in the inventory (requires_item) and a number of completed quests
+    (requires_quest) are all checked by the engine. The narrator never decides this."""
+    p = state["player"]
+    done = sum(q["status"] == "completed" for q in state["quests"])
+    return (p["power"] >= e.get("min_power", 0)
+            and (not e.get("requires_item") or tracker.find_exact(p["inventory"], e["requires_item"]))
+            and done >= int(e.get("requires_quest") or 0))
+
+
+def needs_text(e, meta):
+    pw = meta.get("power", {})
+    parts = [f"{pw.get('unit', 'power')} {e.get('min_power', 0):,}"]
+    if e.get("requires_item"):
+        parts.append(f"a {e['requires_item']}")
+    if e.get("requires_quest"):
+        parts.append(f"{e['requires_quest']} completed quest{'s' if int(e['requires_quest']) != 1 else ''}")
+    return f"{e['to']} needs " + ", ".join(parts)
+
+
+def offer_evolution(state, meta, R):
+    """The World Voice speaks up once when the player first qualifies (and again only if the offer changes)."""
+    names = [e["to"] for e in race_evolutions(state, meta) if qualifies(state, e)]
+    if names and names != state.get("evolution_offer"):
+        R.lines.append(f"[WORLD VOICE] The conditions for evolution into {' or '.join(names)} have been met. "
+                       "Do you wish to evolve?")
+    state["evolution_offer"] = names
 
 
 # ---------------------------------------------------------------- reading the player's text
@@ -481,8 +523,7 @@ def resolve(save, state, action, rng, meta):
             it = tracker.find(p["inventory"], item_q)
             if not it:
                 return refuse(f"You do not have '{item_q}'.")
-            # exact names only, so a plain "stone" never sells as a "magic stone"
-            ware = next((w for w in shop["wares"] if tracker.tokens(w["name"]) == tracker.tokens(it["name"])), None)
+            ware = tracker.find_exact(shop["wares"], it["name"])     # a plain "stone" never sells as a "magic stone"
             if not ware:
                 return refuse(f"No one here will buy the {it['name']}.")
             price = max(1, int(ware["price"] * SELL_RATE))
@@ -491,6 +532,26 @@ def resolve(save, state, action, rng, meta):
             R.lines.append(f"[SELL] {name} sells the {it['name']} to {shop['name']} for {price} coins. "
                            f"Coins now: {p['coins']}.")
             R.facts.append(f"{name} sold the {it['name']} for {price} coins at {state['location']}.")
+    elif kind == "evolve":
+        known = race_evolutions(state, meta)
+        ready = [e for e in known if qualifies(state, e)]
+        wanted = tracker.find(known, target_q, key="to") if target_q.lower() != "none" else None
+        if not ready or (wanted and wanted not in ready):
+            return refuse("You do not meet the conditions to evolve."
+                          + (" " + "; ".join(needs_text(e, meta) for e in known) + "." if known else ""))
+        evo, old_race = wanted or ready[0], p["race"]
+        if evo.get("requires_item"):                # the item is used up by the evolution
+            tracker.remove_item(p["inventory"], tracker.find_exact(p["inventory"], evo["requires_item"])["name"])
+        p["race"] = evo["to"]
+        R.lines.append(f"[WORLD VOICE] Evolution complete. Race: {old_race} -> {evo['to']}.")
+        mult = float(evo.get("power_mult") or 1)
+        if mult != 1:
+            grow_power(p, meta, int(p["power"] * mult), R.lines)
+        if evo.get("skill") and evo["skill"] not in p["techniques"]:
+            p["techniques"].append(evo["skill"])
+            R.lines.append(f"[WORLD VOICE] Skill acquired: {evo['skill']}.")
+        R.facts.append(f"{name} evolved from {old_race} into {evo['to']}.")
+        R.events.append((state["clock"], state["location"], f"{name} evolved into {evo['to']}."))
     elif kind == "quest":
         if not scene.can_offer_quest(meta, state):
             return refuse("No one here is offering work. Quests come from towns, guilds and the people in them.")
@@ -528,6 +589,8 @@ def resolve(save, state, action, rng, meta):
         state["game_over"] = True
         R.lines.append(f"[RESULT] {name} has FALLEN.")
         R.events.append((state["clock"], state["location"], f"{name} fell at {state['location']}."))
+    else:
+        offer_evolution(state, meta, R)
     for f in R.facts:
         tracker.add_fact(state, f)
     return R
@@ -554,6 +617,7 @@ def build_prompt(save, state, meta, user_input, lines):
             f"Player: {p['name']}, a {p['race']} (level {p['level']}), HP {p['hp']}/{p['max_hp']}, power {ui.power_text(meta, p)}"
             + (f", {p['coins']} coins" if p.get("coins") else "") + ".",   # left out at 0 so the audit still catches conjured coins
             "Background: " + "; ".join(f"{k}: {v}" for k, v in p.get("origin", {}).items() if v and k != "location"),
+            ("Skills: " + ", ".join(p["techniques"]) + ".") if p.get("techniques") else "",
             f"Time: {ui.fmt_clock(state['clock'])}.",
             ("Dead: " + ", ".join(state["dead"]) + ".") if state["dead"] else ""])),
         "SCENE (the only things that exist here):\n" + scene.scene_text(state["scene"]),
