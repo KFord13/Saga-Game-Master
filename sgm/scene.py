@@ -44,7 +44,7 @@ TRADE HERE: {trade}
 MUST INCLUDE (named characters present): {must}
 PLAYER: {player}"""
 
-PROPER = re.compile(r"\b[A-Z][a-z]+")
+PROPER = tracker.PROPER
 SHOP_FALLBACK = "a trader's stall"
 
 

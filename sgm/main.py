@@ -12,6 +12,7 @@ COMMANDS = [
     ("/abandon", "N", "drop quest number N"),
     ("/scene", "", "what exists where you are right now"),
     ("/journal", "", "the game's own record of what has happened"),
+    ("/people", "", "everyone you have met and how they feel about you"),
     ("/cards", "[word]", "count story cards, or search them by name"),
     ("/card", "NAME", "read one story card"),
     ("/research", "NAME", "look a name up on the wiki and add it as a card"),
@@ -102,6 +103,8 @@ def play(save):
             elif cmd == "scene":
                 st = tracker.ensure_state(state)
                 print("\n" + (scene.scene_text(st["scene"]) if st["scene"] else "No scene yet. Take any action."))
+            elif cmd == "people":
+                print("\nPEOPLE YOU HAVE MET\n" + tracker.people_text(tracker.ensure_state(state)))
             elif cmd == "journal":
                 print("\n" + tracker.facts_text(tracker.ensure_state(state), 20))
             elif cmd == "cards":

@@ -29,7 +29,7 @@ TAG_COLORS = {
     "ATTACK": RED, "COUNTER": RED, "THREAT": RED, "ENCOUNTER": YELLOW, "CHECK": YELLOW, "SEARCH": YELLOW,
     "RESULT": "#abb2bf", "LOOT": GREEN, "TAKE": GREEN, "DROP": GREEN, "USE": GREEN, "XP": GREEN, "LEVEL UP": GREEN,
     "BUY": YELLOW, "SELL": YELLOW,
-    "TRAVEL": BLUE, "REST": BLUE, "TALK": BLUE, "LOOK": BLUE, "SCENE": BLUE, "ACTION": BLUE,
+    "TRAVEL": BLUE, "REST": BLUE, "TALK": BLUE, "HELP": BLUE, "LOOK": BLUE, "SCENE": BLUE, "ACTION": BLUE,
     "QUEST": CYAN, "QUEST COMPLETE": CYAN, "WORLD VOICE": VIOLET, "WORLD": VIOLET, "ENGINE": YELLOW,
 }
 FLAVOR = {
@@ -527,6 +527,7 @@ class SGMApp(App):
             options.append(("ask for work", "get a quest here"))
         options += [(f"take the {i}", "item here") for i in self.ctx["items"]]
         options += [(f"talk to {n}", "present") for n in self.ctx["npcs"]]
+        options += [(f"help {n}", "present") for n in self.ctx["npcs"]]
         options += [(f"attack {n}", "present") for n in self.ctx["npcs"]]
         options += [(f"go {e}", "exit") for e in self.ctx["exits"]]
         options += [(f"use the {i}", "you carry it") for i in self.ctx["inventory"]]

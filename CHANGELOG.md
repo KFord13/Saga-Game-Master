@@ -14,7 +14,14 @@ Game
   quests), `power_mult` and `skill`. The World Voice tells you once when you qualify; type
   `evolve` to accept. Race, power, rank and skills change in the engine; the narrator only describes
   it. Without the conditions, `evolve` is refused and tells you what each evolution needs.
+- People remember you. Talking (up to friendly), helping (new `help` action), attacking and
+  finishing someone's job change how they feel about you (-3 to +3) by fixed engine rules, with
+  short engine-written notes. Everyone present, and what they remember, goes to the narrator.
+  Named characters are the same person everywhere; a generic "guard" is remembered only where you
+  met them. `/people` lists everyone you have met.
 - The narrator now sees your skills.
+
+Old saves: `sgm refresh N` gives a save the new world rules (shops, prices, evolutions).
 
 ## 0.5.0
 Game

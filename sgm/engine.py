@@ -19,7 +19,7 @@ import httpx
 from . import audit, config, debuglog, dice, llm, scene, tracker, ui, wiki, world
 
 OPENING = "[The story begins.]"
-TIME_COST = {"attack": 5, "check": 10, "talk": 10, "travel": 240, "rest": 480, "search": 20, "look": 1,
+TIME_COST = {"attack": 5, "check": 10, "talk": 10, "help": 30, "travel": 240, "rest": 480, "search": 20, "look": 1,
              "take": 1, "drop": 1, "use": 1, "quest": 15, "buy": 5, "sell": 5, "evolve": 60, "other": 10}
 SELL_RATE = 0.5      # traders pay half the listed price
 KINDS = list(TIME_COST) + ["unclear"]
@@ -43,6 +43,7 @@ kind:
  attack = try to harm a person or creature
  check = a risky or uncertain act that is not combat (sneak, climb, persuade, use a power)
  talk = speak with a person or creature
+ help = assist or do a favor for a person present (target: who)
  travel = go somewhere (one of the exits, or a named place)
  rest = sleep or wait for hours
  search = look carefully for hidden things
@@ -73,7 +74,8 @@ RULES:
 - CARDS are background lore, not presence. Only people and creatures listed under SCENE are physically here.
 - Characters may speak only about facts in CARDS or SCENE. They never offer quests, items, rewards or training unless the engine result says so.
 - Never write the player's thoughts, decisions, feelings or extra actions. End on the moment right after the attempt.
-- Address the player character as "you". Never call them by name in the narration (other characters may say it aloud)."""
+- Address the player character as "you". Never call them by name in the narration (other characters may say it aloud).
+- People treat the player the way PEOPLE HERE says they feel. Someone who has never met the player does not know them."""
 
 QUEST_SCHEMA = {
     "type": "object",
@@ -370,6 +372,7 @@ def finish_quests(state, progress_lines, completed, R, meta=None):
     for q in completed:
         award_xp(state["player"], q["reward_xp"], R.lines, meta)
         R.facts.append(f"Quest completed: {q['title']}.")
+        tracker.remember(state, q["giver"], q.get("giver_at", ""), 2, f"you finished their job '{q['title']}'")
 
 
 # ---------------------------------------------------------------- resolving an action
@@ -444,8 +447,18 @@ def resolve(save, state, action, rng, meta):
             return refuse(f"There is no '{target_q}' here to talk to.")
         R.lines.append(f"[TALK] {name} speaks with {npc['name']}.")
         R.facts.append(f"{name} spoke with {npc['name']}.")
+        tracker.remember(state, npc["name"], state["location"], 1, "you talked with them", cap=1)
         pl, done = tracker.progress(state, "talk", npc["name"])
         finish_quests(state, pl, done, R, meta)
+    elif kind == "help":
+        npc = tracker.find(sc["npcs"], target_q)
+        if not npc:
+            return refuse(f"There is no '{target_q}' here to help.")
+        if npc["hostile"]:
+            return refuse(f"{npc['name']} is hostile and will not accept your help.")
+        R.lines.append(f"[HELP] {name} helps {npc['name']}.")
+        R.facts.append(f"{name} helped {npc['name']}.")
+        tracker.remember(state, npc["name"], state["location"], 1, "you helped them")
     elif kind == "attack":
         npc = tracker.find(sc["npcs"], target_q)
         if not npc:
@@ -456,9 +469,13 @@ def resolve(save, state, action, rng, meta):
         if r["hit"]:
             foe["hp"] -= r["damage"]
         npc["hostile"] = True
+        tracker.remember(state, npc["name"], state["location"], -3, "you attacked them")
         if foe["hp"] <= 0:
             foe["hp"] = 0
             sc["npcs"].remove(npc)
+            key = tracker.npc_key(foe["name"], state["location"])
+            if key != foe["name"]:
+                state["npcs"].pop(key, None)        # a dead nobody: the next "wild beast" here is a new one
             state["dead"].append(foe["name"])
             R.lines.append(f"[RESULT] {foe['name']} is DEFEATED.")
             R.facts.append(f"{name} defeated {foe['name']} at {state['location']}.")
@@ -560,6 +577,8 @@ def resolve(save, state, action, rng, meta):
         q = make_quest(save, state, meta, rng)
         if not q:
             return refuse("There is no work available right now.")
+        q["giver_at"] = state["location"]
+        tracker.remember(state, q["giver"], state["location"], 0, f"gave you the job '{q['title']}'")
         R.lines.append(f"[QUEST] New quest: '{q['title']}' from {q['giver']}: {q['summary']} Go to {q['location']}.")
         R.facts.append(f"{name} accepted the quest '{q['title']}' from {q['giver']}.")
     else:  # check, other
@@ -621,6 +640,8 @@ def build_prompt(save, state, meta, user_input, lines):
             f"Time: {ui.fmt_clock(state['clock'])}.",
             ("Dead: " + ", ".join(state["dead"]) + ".") if state["dead"] else ""])),
         "SCENE (the only things that exist here):\n" + scene.scene_text(state["scene"]),
+        "PEOPLE HERE (what they remember about the player, written by the game):\n"
+        + tracker.present_memory(state, state["scene"]),
         "INVENTORY:\n" + tracker.inventory_text(p["inventory"]),
         "ACTIVE QUESTS:\n" + tracker.quests_text(state),
         "STORY SO FAR (older facts, condensed):\n" + (tracker.story_digest(state, config.JOURNAL_FACTS, config.STORY_DIGEST_CHARS) or "(nothing older)"),

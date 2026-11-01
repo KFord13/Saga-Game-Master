@@ -5,6 +5,7 @@ narrator every turn, so the story can always refer back to it and never contradi
 import re
 
 ARTICLES = {"a", "an", "the", "some", "my", "your", "his", "her", "their", "this", "that", "of"}
+PROPER = re.compile(r"\b[A-Z][a-z]+")
 
 
 def tokens(s):
@@ -42,6 +43,7 @@ def ensure_state(state):
     state.setdefault("quest_counter", 0)
     state.setdefault("seeds", [])
     state.setdefault("places", {})
+    state.setdefault("npcs", {})
     state["player"].setdefault("inventory", [])
     state["player"].setdefault("coins", 0)
     state["player"]["inventory"] = [i if isinstance(i, dict) else {"name": str(i), "qty": 1, "desc": ""}
@@ -136,6 +138,49 @@ def quests_text(state, only_active=True):
 # ---------------- places (for the world moving on while you are away) ----------------
 def place(state, name):
     return state["places"].setdefault(name, {"last_visit": None, "scars": [], "mood": ""})
+
+
+# ---------------- people (what NPCs remember about the player) ----------------
+FEELINGS = {-3: "hates you", -2: "is angry with you", -1: "is wary of you", 0: "is neutral toward you",
+            1: "is friendly toward you", 2: "trusts you", 3: "is loyal to you"}
+
+
+def npc_key(name, location):
+    """Named people are the same person everywhere. Generic ones ("a guard") are remembered only
+    where you met them, so every town's guard is not the same guard."""
+    return name if PROPER.search(re.sub(r"^(?:A|An|The) ", "", name)) else f"{name} @ {location}"
+
+
+def remember(state, name, location, change=0, note="", cap=3):
+    """Fixed rules, no model: disposition moves by `change` within -3..3, and a positive change never
+    lifts it above `cap` (talking alone makes acquaintances, not friends). Notes are engine-written."""
+    from .ui import fmt_clock
+    m = state["npcs"].setdefault(npc_key(name, location), {"met": state["clock"], "disposition": 0, "notes": []})
+    d = m["disposition"]
+    m["disposition"] = max(d, min(cap, d + change)) if change > 0 else max(-3, d + change)
+    if note and not (m["notes"] and m["notes"][-1].endswith(": " + note)):    # no "you attacked them" x5
+        m["notes"].append(f"{fmt_clock(state['clock'])}: {note}")
+        del m["notes"][:-5]
+    return m
+
+
+def memory_text(label, m):
+    from .ui import fmt_clock
+    return (f"- {label}: met you {fmt_clock(m['met'])}, {FEELINGS[m['disposition']]} ({m['disposition']:+d})."
+            + (" " + "; ".join(m["notes"]) + "." if m["notes"] else ""))
+
+
+def present_memory(state, scene):
+    """What the people here remember about the player. Goes to the narrator every turn."""
+    out = []
+    for n in scene["npcs"]:
+        m = state["npcs"].get(npc_key(n["name"], scene["location"]))
+        out.append(memory_text(n["name"], m) if m else f"- {n['name']}: has never met you.")
+    return "\n".join(out) or "(no one is here)"
+
+
+def people_text(state):
+    return "\n".join(memory_text(k, m) for k, m in state["npcs"].items()) or "(you have not met anyone yet)"
 
 
 # ---------------- story digest ----------------

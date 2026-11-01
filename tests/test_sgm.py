@@ -240,6 +240,11 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(st["quests"][0]["status"], "completed")
         self.assertGreater(st["player"]["xp"] + 100 * (st["player"]["level"] - 1), 0)
         self.assertIn("Quest completed", tracker.facts_text(st, 5))
+        clerk = st["npcs"][tracker.npc_key("a guild clerk", "Capital City Tempest")]   # the giver remembers
+        self.assertEqual(clerk["disposition"], 2)
+        self.assertIn("gave you the job 'Clear the lookout'", clerk["notes"][0])
+        self.assertIn("you finished their job 'Clear the lookout'", clerk["notes"][-1])
+        self.assertNotIn(tracker.npc_key("a bandit lookout", q["location"]), st["npcs"])  # dead nobodies are forgotten
 
     def test_hostile_creatures_do_not_wait_politely(self):
         st = self.save.state()
@@ -584,12 +589,54 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(self.turn(A("evolve")), 1)
         self.assertEqual(self.save.state()["player"]["race"], "Greater Giant")
 
+    # ---------------- v0.6: NPC memory ----------------
+    def meet(self, *names):
+        st = self.save.state()
+        st["scene"]["npcs"] += [{"name": n, "desc": "", "hostile": False, "power": 100} for n in names]
+        self.save.update_state(st)
+
+    def test_disposition_follows_fixed_rules(self):
+        self.meet("Gobta", "a weary traveler")
+        for _ in range(3):
+            self.turn(A("talk", target="Gobta"))
+        gobta = self.save.state()["npcs"]["Gobta"]
+        self.assertEqual(gobta["disposition"], 1)                          # talking alone: acquaintances
+        self.assertEqual(len(gobta["notes"]), 1)                           # the same note is not repeated
+        for _ in range(3):
+            self.assertEqual(self.turn(A("help", target="Gobta")), 1)
+        self.assertEqual(self.save.state()["npcs"]["Gobta"]["disposition"], 3)   # never above +3
+        real = dice.attack
+        dice.attack = lambda rng, a, d: {"hit": False, "damage": 0, "line": "forced miss"}
+        try:
+            self.turn(A("attack", target="a weary traveler"))
+        finally:
+            dice.attack = real
+        st = self.save.state()
+        self.assertEqual(st["npcs"][tracker.npc_key("a weary traveler", "Wild")]["disposition"], -3)
+        self.assertEqual(self.turn(A("help", target="a weary traveler")), 0)   # hostile now: refused
+        self.assertEqual(self.turn(A("help", target="Rimuru")), 0)             # not here
+
+    def test_people_remember_you_across_places(self):
+        self.meet("Gobta", "a weary traveler")
+        self.turn(A("talk", target="a weary traveler"))
+        self.turn(A("talk", target="Gobta"))
+        self.assertIn("- Gobta: met you Day 1", self.m.last_user)            # the narrator is told
+        self.assertIn("is friendly toward you", self.m.last_user)
+        self.m.scenes.append({**CAVE, "npcs": [{"name": "a weary traveler", "desc": "", "hostile": False}]})
+        self.turn(A("travel", destination="north"))
+        self.meet("Gobta")
+        self.turn(A("look"))
+        self.assertIn("- Gobta: met you Day 1", self.m.last_user)            # a named person is the same everywhere
+        self.assertIn("- a weary traveler: has never met you.", self.m.last_user)   # a different traveler
+        self.assertIn("Gobta", tracker.people_text(self.save.state()))
+
     def test_old_saves_are_upgraded(self):
         old = {"story": "x", "player": {"name": "A", "inventory": ["rope"]}, "location": "Wild", "clock": 0}
         st = tracker.ensure_state(old)
         self.assertEqual(st["player"]["inventory"][0]["name"], "rope")
         self.assertEqual(st["quests"], [])
         self.assertEqual(st["player"]["coins"], 0)
+        self.assertEqual(st["npcs"], {})
 
     def test_name_matching(self):
         self.assertTrue(tracker.name_match("the knives", "knife") or tracker.name_match("knife", "rusty knife"))

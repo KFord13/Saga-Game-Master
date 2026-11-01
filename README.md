@@ -1,4 +1,4 @@
-# SGM: Saga GameMaster (v0.5)
+# SGM: Saga GameMaster (v0.6)
 
 A local text adventure for anime worlds. Python owns the truth (dice, inventory, quests, the scene,
 the world clock). The model only reads your input and describes what the engine already decided.
@@ -22,7 +22,8 @@ ctrl+q quits. Hold Shift while dragging to select text (or set SGM_MOUSE=off).
 - You can only take what is visible, use what you carry, talk to or attack who is present, and
   travel through real exits or known places. Refusals never reach the narrator.
 - Scenes are generated once on arrival and saved. Hidden items stay hidden until a search roll.
-- New arrivals come from dice (encounters) and quests. Loot comes from a dice table.
+- New arrivals come from dice (encounters) and quests. Loot and coins come from a dice table.
+- Shops, prices, evolutions and how people feel about you are engine rules from world.json.
 - While you are away, the world rolls its own events (attacks, fires, festivals). Coming back,
   you see the damage, the mood, and who left.
 - Every narration is checked sentence by sentence; bad sentences are rewritten or deleted.
