@@ -89,6 +89,7 @@ def run(argv):
     p.add_argument("--ctx", type=int, help="test this context size in tokens")
     p.add_argument("--out", help="folder for the report (default: playtests/reports)")
     p.add_argument("--seed", type=int, default=1, help="dice and model seed (default 1)")
+    p.add_argument("--label", help="added to the report's file name, to keep a run after a change apart")
     p.add_argument("--no-gold", action="store_true", help="skip the gold set of player inputs")
     p.add_argument("--gold-only", action="store_true", help="only the gold set, no scenarios")
 
@@ -98,7 +99,7 @@ def run(argv):
     if a.cmd == "playtest":
         from . import playtest
         _, failed = playtest.run(a.scenarios, a.quick, a.model, a.ctx, a.out, a.seed,
-                                 play=not a.gold_only, gold=not a.no_gold)
+                                 play=not a.gold_only, gold=not a.no_gold, label=a.label)
         raise SystemExit(1 if failed else 0)
     elif a.cmd == "import-aid":
         importer.run(a.file, a.world)

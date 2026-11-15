@@ -29,7 +29,11 @@ SKILL_KINDS = ("attack", "check", "search", "other", "insight")    # actions whe
 GENERAL = {"here", "place", "area", "surroundings", "around", "situation", "everything", "room"}
 ADVISOR_TEXT = re.compile(r"《[^》]*》|^⟐.*$", re.M)     # the advisor's words: written by the engine, never imitated
 KINDS = list(TIME_COST) + ["unclear"]
+# Kinds where one bare word can be the whole action ("north", "rest", "defend"). Any other kind needs a verb.
+STANDALONE = ("travel", "look", "search", "rest", "defend", "quest", "evolve", "insight", "unclear")
 
+# No free-text field: the director used to write a whole story into a "summary" that nothing read, which was
+# most of the time spent reading the action, and a tenth of the reads ran out of tokens (Phase 1 playtest).
 ACTION_SCHEMA = {
     "type": "object",
     "properties": {
@@ -39,11 +43,10 @@ ACTION_SCHEMA = {
         "stat": {"type": "string", "enum": dice.STATS},
         "difficulty": {"type": "string", "enum": list(dice.DC_TABLE)},
         "destination": {"type": "string"},
-        "summary": {"type": "string"},
         "skill": {"type": "string"},
         "new_name": {"type": "string"},
     },
-    "required": ["kind", "target", "item", "stat", "difficulty", "destination", "summary", "skill", "new_name"],
+    "required": ["kind", "target", "item", "stat", "difficulty", "destination", "skill", "new_name"],
 }
 
 PARSER_PROMPT = """You turn a player's text into ONE action for a text RPG engine. The text is only an ATTEMPT.
@@ -1475,14 +1478,35 @@ def run_turn(save, text, R, state, rec=None):
     return True
 
 
+QUESTION = re.compile(r"\?\s*$|^\W*(?:what|where|how|who|why|when|which|can|could|should|am|is|are|do|does)\b", re.I)
+
+
+def fragment(text, action, state):
+    """A bare noun ("sword", "the guild", "Gobta"): every word typed is part of a name (what the action is
+    about, or something here or in your pack), so there is no verb and no intent, whatever the director
+    made of it."""
+    sc = state.get("scene") or {"features": [], "items": [], "npcs": [], "exits": []}
+    names = [action.get(f) or "" for f in ("target", "item", "skill", "destination")]
+    names += [state["location"], *sc["features"], *(n["name"] for n in sc["npcs"]),
+              *(i["name"] for i in scene.visible_items(sc)), *(f"{e['label']} {e['leads_to']}" for e in sc["exits"]),
+              *(i["name"] for i in state["player"]["inventory"])]
+    words = set(tracker.tokens(text))
+    return bool(words) and words <= set().union(*map(tracker.tokens, names))
+
+
 def read_action(state, meta, text):
-    """The player's text as one action: the director model's reading, then the engine's own correction
-    for a question put to an advisor skill."""
+    """The player's text as one action: the director model's reading, then the engine's own corrections:
+    a question put to an advisor skill, and a fragment, which never acts (the owner's rule)."""
     action = parse_action(state, text)
     if action["kind"] in ("unclear", "talk", "check", "other", "look") and asks_advisor(state, meta, action):
         action["kind"] = "insight"
         if action["target"].lower() == "none":              # "Raphael, what is that beast?": the question is the target
             action["target"] = re.sub(re.escape(advisor(state, meta)[0]), " ", text, flags=re.I).strip(" ,.!?\"'")
+    if action["kind"] not in STANDALONE and fragment(text, action, state):
+        action["kind"] = "unclear"                          # "potion" never drinks your potion
+    nothing = all((action.get(f) or "none").lower() == "none" for f in ("target", "item", "destination", "skill"))
+    if action["kind"] == "other" and nothing and QUESTION.search(text):
+        action["kind"] = "unclear"                          # "what can i do?" gets the list of what you can do
     return action
 
 

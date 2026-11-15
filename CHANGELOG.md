@@ -15,6 +15,19 @@ App: your Omarchy theme
   The terminal's own background and text color are used again, on every theme.
 - The version shown in the app comes from pyproject.toml, so there is one place to change it.
 
+Reading what you type: faster and stricter (found by the first playtest)
+- Reading your action takes about 1.8 s instead of 5 s, and never 17 s. The director used to write a whole
+  story into a field nothing read; one read in ten ran out of room, failed and started again, and a few
+  ordinary inputs ("drink the healing potion") came out as "not understood" because of it.
+- A bare noun never acts, whatever the model makes of it: if every word you type is part of a name (what
+  the action is about, something here or something you carry), nothing happens and no time passes.
+  "potion" no longer drinks your potion, "guild" no longer rolls dice, "Gobta" no longer starts a talk.
+  Directions ("north") and actions without an object ("rest", "defend") still work on their own.
+- A question to the game ("what can i do?") shows the list of what you can do instead of letting time pass.
+- On the gold set of 64 inputs: 87% read right before, 100% now (two of the 64 labels were widened after
+  checking that the new reading was also right: "enter the tunnel" read as the north exit, which is that
+  tunnel, and "where am i" answered by your advisor skill).
+
 Tools: real-model playtests (`sgm playtest`)
 - Plays scripted scenarios through the real engine against the real model, with seeded dice and a fixed
   model seed, and checks what the ENGINE decided after every turn (refused or not, how the input was read,

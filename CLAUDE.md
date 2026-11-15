@@ -14,7 +14,10 @@ result the engine already decided. It never decides what exists or what happened
 
 ## Architecture (do not break these)
 - engine.py: parse_action -> resolve (dice, state) -> narrate -> audit -> save. Unsupported actions are
-  refused in resolve() BEFORE the narrator is asked anything. Loot, EP growth (award_xp), the world moving
+  refused in resolve() BEFORE the narrator is asked anything. read_action() corrects the director in code:
+  a question to an advisor skill is insight; a fragment (every word part of a name here) is unclear unless
+  its kind is STANDALONE; "other" with nothing named and a question is unclear. ACTION_SCHEMA has no
+  free-text field on purpose (the director wrote stories into one: slow, and reads ran out of tokens). Loot, EP growth (award_xp), the world moving
   on (absence_events + new_scene), and the debug record all live here. Advisor skills (world.json
   `advisor_skills`): their words are written by the engine (advisor_speech), never by the narrator.
   NPC thoughts: the engine picks the thinker (Result.thinker); npc_thought words it in a small separate

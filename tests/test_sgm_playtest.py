@@ -161,6 +161,9 @@ class PlaytestTests(unittest.TestCase):
         kept = playtest.read_records(path.with_suffix(".jsonl"))
         self.assertEqual(len([r for r in kept if r["type"] == "turn"]), 4)           # the report uses the newest
         self.assertEqual(len([r for r in kept if r["type"] == "run"]), 1)
+        after, _ = playtest.run(["01"], out_dir=out, gold=False, out=lambda s: None, label="After the Fix!")
+        self.assertEqual(after.name, path.name.replace(".md", "-after-the-fix.md"))      # its own report, the old one kept
+        self.assertEqual(len([r for r in playtest.read_records(path.with_suffix(".jsonl")) if r["type"] == "turn"]), 4)
         self.assertEqual((config.MODEL, config.NUM_CTX), (self.model, self.ctx))     # --model and --ctx never stick
 
     def test_the_report_shows_prompt_sizes_time_and_what_was_cut(self):

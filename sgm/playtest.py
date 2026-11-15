@@ -313,7 +313,7 @@ def score_gold(gold, limit=None, seed=1, out=print):
             about = " | ".join(str(a.get(f, "")) for f in ("target", "item", "destination"))
             missed = [f for f in ("target", "item", "destination", "skill", "new_name") if f in g
                       and g[f].lower() not in str(a.get(f, "")).lower()]
-            missed += ["about"] if "about" in g and g["about"].lower() not in about.lower() else []
+            missed += ["about"] if "about" in g and not any(w.lower() in about.lower() for w in several(g["about"])) else []
             rec = {"type": "gold", "i": i, "in": g["in"], "text": g["text"], "want": several(g["kind"]), "got": a["kind"],
                    "kind_ok": a["kind"] in several(g["kind"]), "missed": missed, "seconds": round(time.time() - t0, 2),
                    "action": {k: a.get(k) for k in ("kind", "target", "item", "destination", "skill", "new_name")},
@@ -437,9 +437,10 @@ def report(recs):
     return re.sub(r"\s*[—–]\s*", " - ", "\n".join(md)) + "\n"
 
 
-def run(names=(), quick=False, model=None, ctx=None, out_dir=None, seed=1, play=True, gold=True, out=print):
+def run(names=(), quick=False, model=None, ctx=None, out_dir=None, seed=1, play=True, gold=True, out=print, label=None):
     """Play the scenarios and the gold set against the model and write the report. Returns (report path,
-    number of failed checks), or (None, 1) if the model is not ready."""
+    number of failed checks), or (None, 1) if the model is not ready. A label goes into the file name, so a
+    run after a change gets its own report instead of mixing with the one before."""
     saved = (config.MODEL, config.DIRECTOR_MODEL, config.NUM_CTX)
     try:
         if model or ctx:
@@ -449,7 +450,8 @@ def run(names=(), quick=False, model=None, ctx=None, out_dir=None, seed=1, play=
             out(err)
             return None, 1
         slug = re.sub(r"[^a-z0-9]+", "-", config.MODEL.split("/")[-1].lower()).strip("-")
-        path = Path(out_dir or DIR / "reports") / f"{date.today().isoformat()}-{slug}-{config.NUM_CTX}.jsonl"
+        tag = "-" + re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-") if label else ""
+        path = Path(out_dir or DIR / "reports") / f"{date.today().isoformat()}-{slug}-{config.NUM_CTX}{tag}.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         run_id = f"{time.strftime('%Y%m%dT%H%M%S')}.{time.time_ns() % 10 ** 9:09d}"     # no two runs share one
         with open(path, "a", encoding="utf-8") as f:

@@ -221,6 +221,31 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(self.turn(A("unclear"), "sword"), 0)
         self.assertEqual(self.m.gen_calls, calls)          # the narrator was never even asked
 
+    def test_a_bare_noun_never_acts_whatever_the_director_reads(self):
+        st = self.save.state()
+        st["player"]["hp"] = 3
+        tracker.add_item(st["player"]["inventory"], "healing potion", 1, "", {"heal": 10})
+        self.save.update_state(st)
+        calls = self.m.gen_calls
+        for text, read in (("potion", A("use", item="healing potion")), ("the stone", A("take", item="flat stone")),
+                           ("Gobta", A("talk", target="Gobta")), ("predator", A("check", skill="Predator")),
+                           ("walls", A("check")),                          # names something here, though the director did not say so
+                           ("what can i do?", A("other"))):                # a question to the game: the hint, no time passes
+            self.assertEqual(self.turn(read, text), 0, text)
+        self.assertEqual(self.save.state()["clock"], st["clock"])
+        st = self.save.state()
+        self.assertEqual(st["player"]["hp"], 3)                                       # the potion was not drunk
+        self.assertIn("healing potion", [i["name"] for i in st["player"]["inventory"]])
+        self.assertIn("flat stone", [i["name"] for i in st["scene"]["items"]])
+        self.assertEqual(self.m.gen_calls, calls)                                    # nothing was narrated
+        self.assertEqual(self.turn(A("use", item="healing potion"), "drink the potion"), 1)        # with a verb it acts
+        self.assertEqual(self.turn(A("other"), "i dance"), 1)                                     # a harmless act still happens
+        self.assertEqual(self.save.state()["player"]["hp"], 13)
+        self.m.scenes.append({**CAVE, "summary": "A deeper tunnel.", "exits": []})
+        self.assertEqual(self.turn(A("travel", destination="north"), "north"), 1)                  # a direction is a whole action
+        self.assertEqual(self.turn(A("rest"), "rest"), 1)
+        self.assertNotIn("summary", engine.ACTION_SCHEMA["properties"])     # the director writes no story while reading
+
     def test_cannot_take_what_is_not_here(self):
         self.assertEqual(self.turn(A("take", item="sword"), "take sword"), 0)
         names = [i["name"] for i in self.save.state()["player"]["inventory"]]

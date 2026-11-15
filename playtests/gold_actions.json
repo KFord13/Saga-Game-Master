@@ -189,7 +189,8 @@
    "text": "where am i",
    "kind": [
     "look",
-    "unclear"
+    "unclear",
+    "insight"
    ]
   },
   {
@@ -220,7 +221,10 @@
    "in": "cave",
    "text": "enter the tunnel",
    "kind": "travel",
-   "about": "tunnel"
+   "about": [
+    "tunnel",
+    "north"
+   ]
   },
   {
    "in": "cave",

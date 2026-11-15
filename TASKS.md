@@ -25,13 +25,11 @@ numbers below are the new plan's numbers.
 ## Found by the Phase 1 baseline (playtests/reports/2026-11-15-wayfarer-12b-gguf-q3-k-m-12288.md)
 - Prompts are NOT being cut: the largest, on a turn built to match as many cards as possible, was 8,561 of
   12,288 tokens (69%). The median narrator prompt is about 2,200 tokens. Section 5 problem 2 is not real today.
-- The director writes a whole story into the action's "summary" field (180 tokens on average, 700 at the
-  cap). That is most of the 5 s "reading the action" step, and 11 of 106 reads ran out of tokens, failed and
-  were retried (17 s each). Two inputs ("drink the healing potion", "steal from the vendor") were read as
-  "unclear" only because both tries ran out.
-- Bare nouns: in a cave where you carry a sword and a potion, "sword" is read as take and "potion" as use.
-  Refusals keep it safe today (you already have it; full health), but "potion" while hurt would drink it.
-  "guild" and "serpent" are read as talk. Owner's requirement R11: a fragment must never act.
+- FIXED (0.10.0): the director wrote a whole story into the action's "summary" field (180 tokens on average,
+  700 at the cap): most of the 5 s "reading the action" step, and 11 of 106 reads ran out of tokens and were
+  retried (17 s each). Now 1.8 s, no failed reads.
+- FIXED (0.10.0): bare nouns ("sword", "potion", "guild", "serpent") were read as take, use, check or talk.
+  An engine rule now makes any fragment "not understood". Gold set: 87% -> 100% (62 of 64 on the original labels).
 - The narrator ignores the player's quoted words: both quoted lines in scenario 10 were left out (and the
   clerk invented a past: "you asked about registering earlier").
 - Header leaks: openings sometimes start with "SCENE NOTES:" or "SCENE - Kingdom of Blumund." (Phase 3).
