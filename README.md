@@ -47,5 +47,11 @@ SGM_TYPEWRITER=off, SGM_TYPE_SPEED (450), SGM_MOUSE=off, SGM_THEME=classic (SGM'
 
 ## Tests
     uv run python -m unittest discover -s tests -b       # offline: no Ollama, no internet
+    sgm playtest --quick                                 # 2 minutes against the real model
+    sgm playtest                                         # all scenarios and the gold set (about 20 minutes)
+
+A playtest plays scripted scenarios (playtests/*.json) against your model and writes a report to
+playtests/reports/: how long each step took, how big the prompts really were, what the audit caught,
+which inputs were read wrong, and some narrations to read. It never touches your saves.
 
 See CHANGELOG.md for what changed, CLAUDE.md for the architecture, TASKS.md for what comes next.

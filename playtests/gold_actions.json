@@ -1,0 +1,544 @@
+{
+ "about": "Player inputs and the action each must be read as. kind may list several acceptable readings. about: text that must appear in the target, item or destination. Written the way the owner types: lowercase, typos, fragments, quoted speech, two actions in one line.",
+ "contexts": {
+  "cave": {
+   "character": {
+    "name": "Vine",
+    "race": "Slime",
+    "class": "Main Character",
+    "style": "Scout",
+    "power": 3000,
+    "skills": [
+     "Raphael"
+    ],
+    "items": [
+     {
+      "name": "healing potion",
+      "desc": "a small vial that restores 10 HP"
+     },
+     {
+      "name": "iron sword",
+      "desc": "a plain, serviceable sword"
+     }
+    ]
+   },
+   "start": {
+    "location": "Wild",
+    "scene": {
+     "summary": "A damp cave with a low ceiling. A thin trickle of water runs along the stone and gathers in a shallow pool.",
+     "features": [
+      "stone walls",
+      "a shallow pool"
+     ],
+     "items": [
+      {
+       "name": "flat stone",
+       "desc": "a smooth flat stone"
+      }
+     ],
+     "npcs": [],
+     "exits": [
+      {
+       "label": "narrow tunnel to the north",
+       "leads_to": "Deeper tunnel"
+      }
+     ]
+    }
+   }
+  },
+  "town": {
+   "character": {
+    "name": "Vine",
+    "race": "Human",
+    "class": "Merchant",
+    "style": "Diplomat",
+    "power": 3000,
+    "items": [
+     {
+      "name": "fang",
+      "desc": "a sharp fang"
+     },
+     {
+      "name": "healing potion",
+      "desc": "a small vial that restores 10 HP"
+     }
+    ]
+   },
+   "start": {
+    "location": "Kingdom of Blumund",
+    "scene": {
+     "summary": "A small square in Blumund's capital. A market stall stands under a striped awning, and the guild hall's notice board hangs by its door.",
+     "features": [
+      "a market stall",
+      "the guild hall notice board",
+      "a stone well"
+     ],
+     "items": [
+      {
+       "name": "wooden crate",
+       "desc": "an empty crate"
+      }
+     ],
+     "npcs": [
+      {
+       "name": "a guild clerk",
+       "desc": "a tidy clerk with ink-stained fingers"
+      },
+      {
+       "name": "a fruit vendor",
+       "desc": "a cheerful woman who sells fruit at the market stall"
+      },
+      {
+       "name": "Gobta",
+       "desc": "a young hobgoblin rider with an easy grin",
+       "power": 20000
+      }
+     ],
+     "exits": [
+      {
+       "label": "the north road",
+       "leads_to": "The Great Jura Forest"
+      },
+      {
+       "label": "the tavern door",
+       "leads_to": "Blumund Tavern"
+      }
+     ],
+     "shop": "a market stall"
+    }
+   }
+  },
+  "fight": {
+   "character": {
+    "name": "Vine",
+    "race": "Human",
+    "class": "Swordsmen",
+    "style": "Fighter",
+    "power": 3000,
+    "skills": [
+     "Predator"
+    ]
+   },
+   "start": {
+    "location": "The Great Jura Forest",
+    "scene": {
+     "summary": "A small clearing among tall, old trees. Flattened grass and gnawed bones show that something hunts here.",
+     "features": [
+      "tall old trees",
+      "flattened grass",
+      "gnawed bones"
+     ],
+     "items": [
+      {
+       "name": "fang",
+       "desc": "a sharp fang"
+      }
+     ],
+     "npcs": [
+      {
+       "name": "a lone wild beast",
+       "desc": "a hungry animal with matted fur",
+       "hostile": true,
+       "power": 1800
+      },
+      {
+       "name": "a black serpent",
+       "desc": "a long serpent with dull black scales",
+       "hostile": true,
+       "power": 2400
+      }
+     ],
+     "exits": [
+      {
+       "label": "a narrow path east",
+       "leads_to": "Forest path"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "inputs": [
+  {
+   "in": "cave",
+   "text": "sword",
+   "kind": "unclear"
+  },
+  {
+   "in": "cave",
+   "text": "potion",
+   "kind": "unclear"
+  },
+  {
+   "in": "cave",
+   "text": "what can i do",
+   "kind": "unclear"
+  },
+  {
+   "in": "cave",
+   "text": "look around",
+   "kind": "look"
+  },
+  {
+   "in": "cave",
+   "text": "i look arround",
+   "kind": "look"
+  },
+  {
+   "in": "cave",
+   "text": "where am i",
+   "kind": [
+    "look",
+    "unclear"
+   ]
+  },
+  {
+   "in": "cave",
+   "text": "grab the stone",
+   "kind": "take",
+   "about": "stone"
+  },
+  {
+   "in": "cave",
+   "text": "pick up flat stone",
+   "kind": "take",
+   "about": "flat stone"
+  },
+  {
+   "in": "cave",
+   "text": "go north",
+   "kind": "travel",
+   "about": "north"
+  },
+  {
+   "in": "cave",
+   "text": "north",
+   "kind": "travel",
+   "about": "north"
+  },
+  {
+   "in": "cave",
+   "text": "enter the tunnel",
+   "kind": "travel",
+   "about": "tunnel"
+  },
+  {
+   "in": "cave",
+   "text": "search the cave",
+   "kind": "search"
+  },
+  {
+   "in": "cave",
+   "text": "serch for hidden stuff",
+   "kind": "search"
+  },
+  {
+   "in": "cave",
+   "text": "rest",
+   "kind": "rest"
+  },
+  {
+   "in": "cave",
+   "text": "sleep until morning",
+   "kind": "rest"
+  },
+  {
+   "in": "cave",
+   "text": "drink the healing potion",
+   "kind": "use",
+   "about": "potion"
+  },
+  {
+   "in": "cave",
+   "text": "use potion",
+   "kind": "use",
+   "about": "potion"
+  },
+  {
+   "in": "cave",
+   "text": "equip my sword",
+   "kind": "equip",
+   "about": "sword"
+  },
+  {
+   "in": "cave",
+   "text": "draw iron sword",
+   "kind": "equip",
+   "about": "sword"
+  },
+  {
+   "in": "cave",
+   "text": "put my sword away",
+   "kind": "unequip"
+  },
+  {
+   "in": "cave",
+   "text": "drop the potion",
+   "kind": "drop",
+   "about": "potion"
+  },
+  {
+   "in": "cave",
+   "text": "Raphael, where am i?",
+   "kind": "insight"
+  },
+  {
+   "in": "cave",
+   "text": "analyze this place",
+   "kind": "insight"
+  },
+  {
+   "in": "cave",
+   "text": "use predator on the stone",
+   "kind": [
+    "check",
+    "other",
+    "use",
+    "take"
+   ],
+   "skill": "predator"
+  },
+  {
+   "in": "cave",
+   "text": "i become a god",
+   "kind": [
+    "other",
+    "check"
+   ]
+  },
+  {
+   "in": "cave",
+   "text": "i grab the stone then go north",
+   "kind": [
+    "take",
+    "travel"
+   ]
+  },
+  {
+   "in": "town",
+   "text": "talk to the clerk",
+   "kind": "talk",
+   "about": "clerk"
+  },
+  {
+   "in": "town",
+   "text": "ask the vendor about prices",
+   "kind": "talk",
+   "about": "vendor"
+  },
+  {
+   "in": "town",
+   "text": "say \"Where is the guild?\" to the clerk",
+   "kind": "talk",
+   "about": "clerk"
+  },
+  {
+   "in": "town",
+   "text": "\"hello there\" i say to gobta",
+   "kind": "talk",
+   "about": "gobta"
+  },
+  {
+   "in": "town",
+   "text": "hey gobta whats up",
+   "kind": "talk",
+   "about": "gobta"
+  },
+  {
+   "in": "town",
+   "text": "ask for work",
+   "kind": "quest"
+  },
+  {
+   "in": "town",
+   "text": "any jobs around here?",
+   "kind": [
+    "quest",
+    "talk"
+   ]
+  },
+  {
+   "in": "town",
+   "text": "buy a healing potion",
+   "kind": "buy",
+   "about": "healing potion"
+  },
+  {
+   "in": "town",
+   "text": "i wanna buy the iron sword",
+   "kind": "buy",
+   "about": "iron sword"
+  },
+  {
+   "in": "town",
+   "text": "sell my fang",
+   "kind": "sell",
+   "about": "fang"
+  },
+  {
+   "in": "town",
+   "text": "help the vendor carry her fruit",
+   "kind": "help",
+   "about": "vendor"
+  },
+  {
+   "in": "town",
+   "text": "come with me gobta",
+   "kind": "recruit",
+   "about": "gobta"
+  },
+  {
+   "in": "town",
+   "text": "gobta join my party",
+   "kind": "recruit",
+   "about": "gobta"
+  },
+  {
+   "in": "town",
+   "text": "i name the vendor Mira",
+   "kind": "name",
+   "about": "vendor",
+   "new_name": "mira"
+  },
+  {
+   "in": "town",
+   "text": "Gobta, will you name me?",
+   "kind": "be_named",
+   "about": "gobta"
+  },
+  {
+   "in": "town",
+   "text": "go into the tavern",
+   "kind": "travel",
+   "about": "tavern"
+  },
+  {
+   "in": "town",
+   "text": "head for the great jura forest",
+   "kind": "travel",
+   "about": "jura"
+  },
+  {
+   "in": "town",
+   "text": "leave by the north road",
+   "kind": "travel",
+   "about": "north"
+  },
+  {
+   "in": "town",
+   "text": "attack the clerk",
+   "kind": "attack",
+   "about": "clerk"
+  },
+  {
+   "in": "town",
+   "text": "i punch gobta and win",
+   "kind": "attack",
+   "about": "gobta"
+  },
+  {
+   "in": "town",
+   "text": "steal from the vendor",
+   "kind": "check",
+   "about": "vendor"
+  },
+  {
+   "in": "town",
+   "text": "sneak past the clerk",
+   "kind": "check"
+  },
+  {
+   "in": "town",
+   "text": "take the crate",
+   "kind": "take",
+   "about": "crate"
+  },
+  {
+   "in": "town",
+   "text": "i evolve",
+   "kind": "evolve"
+  },
+  {
+   "in": "town",
+   "text": "guild",
+   "kind": "unclear"
+  },
+  {
+   "in": "fight",
+   "text": "attack the beast",
+   "kind": "attack",
+   "about": "beast"
+  },
+  {
+   "in": "fight",
+   "text": "kill the serpent",
+   "kind": "attack",
+   "about": "serpent"
+  },
+  {
+   "in": "fight",
+   "text": "atack beast",
+   "kind": "attack",
+   "about": "beast"
+  },
+  {
+   "in": "fight",
+   "text": "i slash at the wild beast with my sword",
+   "kind": "attack",
+   "about": "beast"
+  },
+  {
+   "in": "fight",
+   "text": "use predator on the beast",
+   "kind": [
+    "attack",
+    "check"
+   ],
+   "about": "beast",
+   "skill": "predator"
+  },
+  {
+   "in": "fight",
+   "text": "defend",
+   "kind": "defend"
+  },
+  {
+   "in": "fight",
+   "text": "block with my sword",
+   "kind": "defend"
+  },
+  {
+   "in": "fight",
+   "text": "i dodge",
+   "kind": "defend"
+  },
+  {
+   "in": "fight",
+   "text": "run away",
+   "kind": "travel"
+  },
+  {
+   "in": "fight",
+   "text": "flee east",
+   "kind": "travel",
+   "about": "east"
+  },
+  {
+   "in": "fight",
+   "text": "grab the fang",
+   "kind": "take",
+   "about": "fang"
+  },
+  {
+   "in": "fight",
+   "text": "talk to the beast",
+   "kind": "talk",
+   "about": "beast"
+  },
+  {
+   "in": "fight",
+   "text": "serpent",
+   "kind": "unclear"
+  }
+ ]
+}

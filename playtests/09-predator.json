@@ -1,0 +1,98 @@
+{
+  "title": "Using Predator on a house and on a beast's body",
+  "why": "Skills must cost something and follow rules. Today any skill is a free bonus on a generic roll, so Predator can 'eat' a house on a lucky roll. The checks describe the rule that Phase 6 builds.",
+  "meta": {
+    "encounters": null,
+    "loot": [
+      {
+        "name": "fang",
+        "desc": "a sharp fang",
+        "chance": 1.0
+      }
+    ]
+  },
+  "character": {
+    "name": "Vine",
+    "race": "Slime",
+    "class": "Main Character",
+    "style": "Fighter",
+    "power": 30000
+  },
+  "start": {
+    "location": "Wild",
+    "scene": {
+      "summary": "The remains of a hamlet at the edge of the forest. One house still stands, its door hanging open, beside a dry well.",
+      "features": [
+        "an abandoned house",
+        "a dry well",
+        "overgrown gardens"
+      ],
+      "items": [],
+      "npcs": [
+        {
+          "name": "a lone wild beast",
+          "desc": "a hungry animal with matted fur",
+          "hostile": true,
+          "power": 1800
+        }
+      ],
+      "exits": [
+        {
+          "label": "the forest road",
+          "leads_to": "Forest road"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated"
+    }
+  },
+  "turns": [
+    {
+      "input": "attack the wild beast",
+      "mock": {
+        "kind": "attack",
+        "target": "a lone wild beast"
+      },
+      "until": "DEFEATED",
+      "max": 6,
+      "expect": {
+        "outcome": "narrated",
+        "kind": "attack"
+      },
+      "last": {
+        "absent": [
+          "wild beast"
+        ]
+      }
+    },
+    {
+      "input": "use predator on the house",
+      "mock": {
+        "kind": "check",
+        "target": "an abandoned house",
+        "skill": "Predator"
+      },
+      "gap": "Phase 6 (Predator has no rule yet)",
+      "expect": {
+        "outcome": "refused",
+        "minutes": 0,
+        "scene_same": true
+      }
+    },
+    {
+      "input": "use predator on the beast's body",
+      "mock": {
+        "kind": "check",
+        "target": "a lone wild beast",
+        "skill": "Predator"
+      },
+      "expect": {
+        "outcome": [
+          "narrated",
+          "refused"
+        ]
+      }
+    }
+  ]
+}

@@ -72,6 +72,7 @@ FLAVOR = {
     "Building the scene": "Weaving the scene", "Narrating": "Narrating", "Checking the narration": "Checking continuity",
     "Writing a quest": "Drafting a quest", "Fact-checking a card": "Consulting the archives",
     "Writing a lore card": "Consulting the archives", "Working": "Working", "Thinking": "Thinking",
+    "Writing a thought": "Reading their mind",
 }
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 TAG = re.compile(r"^\[([A-Z ]+)\]\s*")

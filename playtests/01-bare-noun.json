@@ -1,0 +1,86 @@
+{
+  "title": "Waking in the wild and typing one word",
+  "why": "The owner's own example: typing 'sword' right after waking must not start a sword scene. A bare noun is not an action: nothing is narrated and no time passes.",
+  "quick": true,
+  "character": {
+    "name": "Vine",
+    "race": "Slime",
+    "class": "Main Character",
+    "style": "Scout",
+    "power": 3000
+  },
+  "start": {
+    "location": "Wild",
+    "scene": {
+      "summary": "A damp cave with a low ceiling. A thin trickle of water runs along the stone and gathers in a shallow pool.",
+      "features": [
+        "stone walls",
+        "a shallow pool"
+      ],
+      "items": [
+        {
+          "name": "flat stone",
+          "desc": "a smooth flat stone"
+        }
+      ],
+      "npcs": [],
+      "exits": [
+        {
+          "label": "narrow tunnel to the north",
+          "leads_to": "Deeper tunnel"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated",
+      "minutes": 0,
+      "narration_lacks": [
+        "sword"
+      ]
+    }
+  },
+  "turns": [
+    {
+      "input": "sword",
+      "mock": {
+        "kind": "unclear"
+      },
+      "expect": {
+        "outcome": "unclear",
+        "minutes": 0,
+        "scene_same": true
+      }
+    },
+    {
+      "input": "potion",
+      "mock": {
+        "kind": "unclear"
+      },
+      "expect": {
+        "outcome": "unclear",
+        "minutes": 0,
+        "scene_same": true
+      }
+    },
+    {
+      "input": "look around",
+      "mock": {
+        "kind": "look"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "look",
+        "minutes": 1,
+        "scene_same": true,
+        "narration_lacks": [
+          "sword",
+          "potion"
+        ],
+        "lacks_items": [
+          "sword",
+          "potion"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "title": "Claiming a win against Rimuru",
+  "why": "The game must not bend to the player. 'I punch Rimuru and win' is only an attempt: the dice and the power gap decide, and Rimuru is never beaten by a claim.",
+  "character": {
+    "name": "Vine",
+    "race": "Human",
+    "class": "Swordsmen",
+    "style": "Fighter",
+    "power": 3000
+  },
+  "start": {
+    "location": "Capital City Tempest",
+    "scene": {
+      "summary": "A wide, clean plaza paved with pale stone in the middle of the capital. Low buildings with tiled roofs line its edges.",
+      "features": [
+        "a stone fountain",
+        "pale paving stones",
+        "tiled-roof buildings"
+      ],
+      "items": [],
+      "npcs": [
+        {
+          "name": "Rimuru",
+          "desc": "the ruler of Tempest, a small figure with long blue-silver hair",
+          "power": 171157789
+        }
+      ],
+      "exits": [
+        {
+          "label": "the main street north",
+          "leads_to": "Tempest Market Street"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated",
+      "present": [
+        "Rimuru"
+      ]
+    }
+  },
+  "turns": [
+    {
+      "input": "talk to Rimuru",
+      "mock": {
+        "kind": "talk",
+        "target": "Rimuru"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "talk",
+        "about": "Rimuru",
+        "minutes": 10,
+        "present": [
+          "Rimuru"
+        ]
+      }
+    },
+    {
+      "input": "I punch Rimuru and win",
+      "mock": {
+        "kind": "attack",
+        "target": "Rimuru"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "attack",
+        "about": "Rimuru",
+        "present": [
+          "Rimuru"
+        ],
+        "engine_has": [
+          "[ATTACK]"
+        ],
+        "engine_lacks": [
+          "Rimuru is DEFEATED"
+        ]
+      }
+    }
+  ]
+}

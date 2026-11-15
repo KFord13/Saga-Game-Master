@@ -18,6 +18,7 @@ MODEL = os.environ.get("SGM_MODEL") or os.environ.get("SAGA_MODEL") or "qwen3:8b
 DIRECTOR_MODEL = os.environ.get("SGM_DIRECTOR_MODEL") or MODEL
 OLLAMA_URL = os.environ.get("SGM_OLLAMA_URL", "http://localhost:11434")
 KEEP_ALIVE = os.environ.get("SGM_KEEP_ALIVE", "30m")   # keep the model in VRAM between turns
+SEED = int(os.environ["SGM_SEED"]) if os.environ.get("SGM_SEED") else None   # a fixed model seed: the playtests set it
 
 # Context window in tokens. 12288 fits an 8 GB GPU with Wayfarer-12B Q3_K_M once Ollama's flash
 # attention and q8_0 KV cache are on (scripts/ollama-tune.sh). Without them, 8192 is safer.

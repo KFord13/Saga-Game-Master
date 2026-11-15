@@ -18,6 +18,14 @@ CALL_DEADLINE = float(os.environ.get("SGM_CALL_DEADLINE", "150"))     # seconds 
 CALL_LOG = os.environ.get("SGM_DEBUG", "0") == "1"
 
 _think_rejected = set()   # models that returned an error when told think=false
+_calls = []               # every model call since take_calls(): what the debug log and the playtests measure
+
+
+def take_calls():
+    """The model calls made since this was last asked, oldest first. The list starts again."""
+    out = list(_calls)
+    _calls.clear()
+    return out
 
 
 def _payload(messages, stream, fmt=None, temperature=0.8, model=None, narrator=False, num_predict=None):
@@ -27,6 +35,8 @@ def _payload(messages, stream, fmt=None, temperature=0.8, model=None, narrator=F
         options.update(config.NARRATOR_OPTIONS)
     if num_predict:
         options["num_predict"] = num_predict
+    if config.SEED is not None:
+        options["seed"] = config.SEED          # the same prompt gives the same answer (playtests)
     p = {"model": model, "messages": messages, "stream": stream, "options": options,
          "keep_alive": config.KEEP_ALIVE}
     if fmt is not None:
@@ -56,20 +66,27 @@ def _label_for(schema):
     return "Thinking"
 
 
-def _record(label, model, t0, tokens, ok=True):
+def _record(label, model, t0, tokens, ok=True, done=None, messages=()):
+    """Note one finished call. `done` is Ollama's last chunk: it says how many tokens the prompt really
+    was (prompt_eval_count), which is the only way to see a prompt that was too long and got cut."""
     secs = time.time() - t0
+    done = done or {}
+    writing = (done.get("eval_duration") or 0) / 1e9
+    rec = {"label": label, "model": model, "ok": ok, "seconds": round(secs, 2), "tokens": tokens,
+           "prompt_chars": sum(len(m["content"]) for m in messages),
+           "prompt_tokens": done.get("prompt_eval_count"), "output_tokens": done.get("eval_count"),
+           "tokens_per_second": round(done["eval_count"] / writing, 1) if writing and done.get("eval_count")
+           else round(tokens / secs, 1) if secs else None,
+           "cut_short": done.get("done_reason") == "length", "num_ctx": config.NUM_CTX}
+    _calls.append(rec)
+    del _calls[:-200]                                  # bounded, even if nobody ever asks for them
     ui.perf(label, secs, tokens)
     if CALL_LOG:
         try:
-            path = config.DEBUG_FILE.parent / "llm_calls.jsonl" if hasattr(config, "DEBUG_FILE") else None
-            if path is None:
-                from pathlib import Path
-                path = Path.home() / ".local/share/sgm/llm_calls.jsonl"
+            path = config.DEBUG_FILE.parent / "llm_calls.jsonl"
             path.parent.mkdir(parents=True, exist_ok=True)
             with open(path, "a") as f:
-                f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "label": label, "model": model,
-                                    "ok": ok, "seconds": round(secs, 2), "tokens": tokens,
-                                    "tokens_per_second": round(tokens / secs, 1) if secs else None}) + "\n")
+                f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **rec}) + "\n")
         except OSError:
             pass
 
@@ -154,7 +171,7 @@ def check():
 def stream_chat(messages):
     """Narrator, streamed. Yields text pieces as the model writes them."""
     ui.status("Narrating")
-    t0, n = time.time(), 0
+    t0, n, done = time.time(), 0, None
     last = _progress("Narrating", 0, NARRATION_MAX_TOKENS, 0)
     try:
         with contextlib.closing(_chunks(_payload(messages, True, narrator=True, num_predict=NARRATION_MAX_TOKENS))) as chunks:
@@ -164,10 +181,13 @@ def stream_chat(messages):
                     n += 1
                     last = _progress("Narrating", n, NARRATION_MAX_TOKENS, last)
                     yield piece
-                if chunk.get("done") or time.time() - t0 > CALL_DEADLINE:
+                if chunk.get("done"):
+                    done = chunk
+                    break
+                if time.time() - t0 > CALL_DEADLINE:
                     break
     finally:
-        _record("Narrating", config.MODEL, t0, n)
+        _record("Narrating", config.MODEL, t0, n, done=done, messages=messages)
 
 
 def _cut_to_sentence(text):
@@ -177,25 +197,25 @@ def _cut_to_sentence(text):
     return text[:cut + 1] if cut >= 40 else text
 
 
-def generate(messages, max_tokens=NARRATION_MAX_TOKENS):
+def generate(messages, max_tokens=NARRATION_MAX_TOKENS, label="Narrating"):
     """Narrator, whole answer at once (used when the narration has to be checked before it is shown)."""
-    ui.status("Narrating")
-    t0, parts, n, stopped_early = time.time(), [], 0, False
-    last = _progress("Narrating", 0, max_tokens, 0)
+    ui.status(label)
+    t0, parts, n, stopped_early, done = time.time(), [], 0, False, None
+    last = _progress(label, 0, max_tokens, 0)
     with contextlib.closing(_chunks(_payload(messages, True, narrator=True, num_predict=max_tokens))) as chunks:
         for chunk in chunks:
             piece = chunk.get("message", {}).get("content", "")
             if piece:
                 parts.append(piece)
                 n += 1
-                last = _progress("Narrating", n, max_tokens, last)
+                last = _progress(label, n, max_tokens, last)
             if chunk.get("done"):
-                stopped_early = chunk.get("done_reason") == "length"
+                stopped_early, done = chunk.get("done_reason") == "length", chunk
                 break
             if time.time() - t0 > CALL_DEADLINE:
                 stopped_early = True
                 break
-    _record("Narrating", config.MODEL, t0, n)
+    _record(label, config.MODEL, t0, n, done=done, messages=messages)
     text = "".join(parts).strip()
     return _cut_to_sentence(text) if stopped_early else text
 
@@ -224,19 +244,26 @@ def json_chat(messages, schema, temperature=0.2, tries=2):
                            num_predict=JSON_MAX_TOKENS)
         try:
             with contextlib.closing(_chunks(payload)) as chunks:
+                obj, done = None, None
                 for chunk in chunks:
+                    if obj is not None:                 # one look past the answer: Ollama's closing chunk
+                        done = chunk if chunk.get("done") else None      # (it carries the prompt size)
+                        break
                     piece = chunk.get("message", {}).get("content", "")
                     if piece:
                         text += piece
                         n += 1
                         last = _progress(label, n, JSON_MAX_TOKENS, last)
                     obj = _first_json(text) if text.rstrip().endswith("}") else None
-                    if obj is not None:
-                        _record(label, config.DIRECTOR_MODEL, t0, n)
-                        return obj
-                    if chunk.get("done") or time.time() - t0 > CALL_DEADLINE:
+                    if chunk.get("done"):
+                        done = chunk
                         break
+                    if time.time() - t0 > CALL_DEADLINE:
+                        break
+                if obj is not None:
+                    _record(label, config.DIRECTOR_MODEL, t0, n, done=done, messages=messages)
+                    return obj
         except (httpx.HTTPError, json.JSONDecodeError, KeyError):
             pass
-        _record(label, config.DIRECTOR_MODEL, t0, n, ok=False)
+        _record(label, config.DIRECTOR_MODEL, t0, n, ok=False, messages=messages)
     return None

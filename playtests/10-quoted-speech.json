@@ -1,0 +1,87 @@
+{
+  "title": "Saying something in quotes to someone who is here",
+  "why": "Like Say in AI Dungeon: the player's quoted words are kept exactly as written, and the person answers in character.",
+  "quick": true,
+  "character": {
+    "name": "Vine",
+    "race": "Human",
+    "class": "Merchant",
+    "style": "Diplomat",
+    "power": 3000
+  },
+  "start": {
+    "location": "Kingdom of Blumund",
+    "scene": {
+      "summary": "A small square in Blumund's capital. A market stall stands under a striped awning, and the guild hall's notice board hangs by its door.",
+      "features": [
+        "a market stall",
+        "the guild hall notice board",
+        "a stone well"
+      ],
+      "items": [
+        {
+          "name": "wooden crate",
+          "desc": "an empty crate"
+        }
+      ],
+      "npcs": [
+        {
+          "name": "a guild clerk",
+          "desc": "a tidy clerk with ink-stained fingers"
+        },
+        {
+          "name": "a fruit vendor",
+          "desc": "a cheerful woman who sells fruit at the market stall"
+        }
+      ],
+      "exits": [
+        {
+          "label": "the north road",
+          "leads_to": "The Great Jura Forest"
+        },
+        {
+          "label": "the tavern door",
+          "leads_to": "Blumund Tavern"
+        }
+      ],
+      "shop": "a market stall"
+    },
+    "expect": {
+      "outcome": "narrated"
+    }
+  },
+  "turns": [
+    {
+      "input": "say \"Where is the guild?\" to the clerk",
+      "mock": {
+        "kind": "talk",
+        "target": "a guild clerk"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "talk",
+        "about": "clerk",
+        "minutes": 10,
+        "narration_has": [
+          "Where is the guild?"
+        ],
+        "scene_same": true
+      }
+    },
+    {
+      "input": "\"Thank you,\" I tell the clerk.",
+      "mock": {
+        "kind": "talk",
+        "target": "a guild clerk"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "talk",
+        "about": "clerk",
+        "narration_has": [
+          "Thank you"
+        ]
+      }
+    }
+  ]
+}

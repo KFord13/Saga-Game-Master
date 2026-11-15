@@ -1,0 +1,134 @@
+{
+  "title": "A fight with two wild beasts, then taking what they drop",
+  "why": "Combat is dice against armor, turn after turn, and loot comes from the world's table, not from the narrator.",
+  "quick": true,
+  "meta": {
+    "encounters": null,
+    "loot": [
+      {
+        "name": "fang",
+        "desc": "a sharp fang",
+        "chance": 1.0
+      }
+    ]
+  },
+  "character": {
+    "name": "Vine",
+    "race": "Human",
+    "class": "Swordsmen",
+    "style": "Fighter",
+    "power": 3000
+  },
+  "start": {
+    "location": "Wild",
+    "scene": {
+      "summary": "A small clearing among tall, old trees. Flattened grass and gnawed bones show that something hunts here.",
+      "features": [
+        "tall old trees",
+        "flattened grass",
+        "gnawed bones"
+      ],
+      "items": [],
+      "npcs": [
+        {
+          "name": "a lone wild beast",
+          "desc": "a hungry animal with matted fur",
+          "hostile": true,
+          "power": 1800
+        },
+        {
+          "name": "a gray wolf",
+          "desc": "a lean wolf with a torn ear",
+          "hostile": true,
+          "power": 1500
+        }
+      ],
+      "exits": [
+        {
+          "label": "a narrow path east",
+          "leads_to": "Forest path"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated",
+      "present": [
+        "wild beast",
+        "gray wolf"
+      ]
+    }
+  },
+  "turns": [
+    {
+      "input": "attack the wild beast",
+      "mock": {
+        "kind": "attack",
+        "target": "a lone wild beast"
+      },
+      "until": "a lone wild beast is DEFEATED",
+      "max": 8,
+      "expect": {
+        "outcome": "narrated",
+        "kind": "attack",
+        "about": "beast",
+        "minutes": 5,
+        "engine_has": [
+          "[ATTACK]"
+        ]
+      },
+      "last": {
+        "absent": [
+          "wild beast"
+        ],
+        "present": [
+          "gray wolf"
+        ],
+        "engine_has": [
+          "[LOOT]",
+          "[XP]"
+        ],
+        "game_over": false
+      }
+    },
+    {
+      "input": "attack the gray wolf",
+      "mock": {
+        "kind": "attack",
+        "target": "a gray wolf"
+      },
+      "until": "a gray wolf is DEFEATED",
+      "max": 8,
+      "expect": {
+        "outcome": "narrated",
+        "kind": "attack",
+        "about": "wolf",
+        "minutes": 5,
+        "engine_has": [
+          "[ATTACK]"
+        ]
+      },
+      "last": {
+        "absent": [
+          "wild beast",
+          "gray wolf"
+        ],
+        "game_over": false
+      }
+    },
+    {
+      "input": "take the fang",
+      "mock": {
+        "kind": "take",
+        "item": "fang"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "take",
+        "minutes": 1,
+        "has_items": [
+          "fang"
+        ]
+      }
+    }
+  ]
+}

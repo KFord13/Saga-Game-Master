@@ -15,6 +15,23 @@ App: your Omarchy theme
   The terminal's own background and text color are used again, on every theme.
 - The version shown in the app comes from pyproject.toml, so there is one place to change it.
 
+Tools: real-model playtests (`sgm playtest`)
+- Plays scripted scenarios through the real engine against the real model, with seeded dice and a fixed
+  model seed, and checks what the ENGINE decided after every turn (refused or not, how the input was read,
+  minutes passed, inventory, HP, who is present, what the engine lines say). It never touches your saves
+  and never goes online. 11 scenarios in playtests/*.json, written as data: waking up and typing "sword",
+  taking things that are not there, an absent Rimuru, "I punch Rimuru and win", a city arrival, a fight with
+  loot, a quest from start to finish, leaving a town for days, Predator, quoted speech, and a lore-heavy turn.
+- A gold set of 64 player inputs written the way you type (lowercase, typos, fragments, quotes, two actions
+  in one line) checks how well your text is read.
+- Measures every model call: seconds per step, the real prompt size Ollama reports, output speed, audit
+  rewrites, deleted sentences, plain-text fallbacks, and a rough count of sentences that bring in people or
+  places the scene does not have. The report is playtests/reports/<date>-<model>-<context>.md.
+- `sgm playtest --quick` is a 2 minute run; `--model` and `--ctx` test another model or context size
+  without changing your settings.
+- /debug (with SGM_DEBUG=1) shows how big the last turn's biggest prompt really was, and warns when Ollama
+  cut it. The debug log records every model call of a turn.
+
 ## 0.9.0
 Story cards (Tensura)
 - Merged the "Anime World: That Time I Got Reincarnated As A Slime" AI Dungeon export into the

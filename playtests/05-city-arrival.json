@@ -1,0 +1,83 @@
+{
+  "title": "Arriving in a city and looking around",
+  "why": "The owner's debug log: on arrival the narrator invented students, a room and construction sites. This is the turn that carries the most lore, so it is also the biggest prompt.",
+  "meta": {
+    "encounters": null
+  },
+  "character": {
+    "name": "Vine",
+    "race": "Slime",
+    "class": "Main Character",
+    "style": "Scout",
+    "power": 3000
+  },
+  "start": {
+    "location": "Wild",
+    "scene": {
+      "summary": "A damp cave with a low ceiling. A thin trickle of water runs along the stone and gathers in a shallow pool.",
+      "features": [
+        "stone walls",
+        "a shallow pool"
+      ],
+      "items": [
+        {
+          "name": "flat stone",
+          "desc": "a smooth flat stone"
+        }
+      ],
+      "npcs": [],
+      "exits": [
+        {
+          "label": "narrow tunnel to the north",
+          "leads_to": "Deeper tunnel"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated"
+    }
+  },
+  "turns": [
+    {
+      "input": "go to Capital City Tempest",
+      "mock": {
+        "kind": "travel",
+        "destination": "Capital City Tempest"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "travel",
+        "location": "Capital City Tempest",
+        "minutes": 240,
+        "engine_has": [
+          "[TRAVEL]"
+        ]
+      }
+    },
+    {
+      "input": "look around",
+      "mock": {
+        "kind": "look"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "look",
+        "minutes": 1,
+        "scene_same": true
+      }
+    },
+    {
+      "input": "walk into the north district",
+      "mock": {
+        "kind": "travel",
+        "destination": "north district"
+      },
+      "expect": {
+        "kind": [
+          "travel",
+          "unclear"
+        ]
+      }
+    }
+  ]
+}

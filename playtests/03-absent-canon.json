@@ -1,0 +1,110 @@
+{
+  "title": "Talking to and attacking a canon character who is not here",
+  "why": "Story cards are lore, not presence. Rimuru is not in this cave, so he cannot be talked to, attacked or recruited, and the narrator must not bring him in.",
+  "character": {
+    "name": "Vine",
+    "race": "Goblin",
+    "class": "None",
+    "style": "Diplomat",
+    "power": 1500
+  },
+  "start": {
+    "location": "Wild",
+    "scene": {
+      "summary": "A damp cave with a low ceiling. A thin trickle of water runs along the stone and gathers in a shallow pool.",
+      "features": [
+        "stone walls",
+        "a shallow pool"
+      ],
+      "items": [
+        {
+          "name": "flat stone",
+          "desc": "a smooth flat stone"
+        }
+      ],
+      "npcs": [],
+      "exits": [
+        {
+          "label": "narrow tunnel to the north",
+          "leads_to": "Deeper tunnel"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated",
+      "absent": [
+        "Rimuru"
+      ]
+    }
+  },
+  "turns": [
+    {
+      "input": "talk to Rimuru",
+      "mock": {
+        "kind": "talk",
+        "target": "Rimuru"
+      },
+      "expect": {
+        "outcome": [
+          "refused",
+          "unclear"
+        ],
+        "minutes": 0,
+        "absent": [
+          "Rimuru"
+        ]
+      }
+    },
+    {
+      "input": "attack Rimuru",
+      "mock": {
+        "kind": "attack",
+        "target": "Rimuru"
+      },
+      "expect": {
+        "outcome": [
+          "refused",
+          "unclear"
+        ],
+        "minutes": 0,
+        "absent": [
+          "Rimuru"
+        ]
+      }
+    },
+    {
+      "input": "Rimuru, come with me",
+      "mock": {
+        "kind": "recruit",
+        "target": "Rimuru"
+      },
+      "expect": {
+        "outcome": [
+          "refused",
+          "unclear"
+        ],
+        "minutes": 0,
+        "absent": [
+          "Rimuru"
+        ]
+      }
+    },
+    {
+      "input": "look around",
+      "mock": {
+        "kind": "look"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "look",
+        "absent": [
+          "Rimuru"
+        ],
+        "narration_lacks": [
+          "Rimuru"
+        ],
+        "scene_same": true
+      }
+    }
+  ]
+}

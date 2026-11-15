@@ -31,6 +31,22 @@ OBJECT_WORDS = {"sword", "dagger", "knife", "axe", "bow", "arrow", "spear", "wan
                 "helmet", "potion", "scroll", "coin", "treasure", "gem", "amulet", "lantern", "rope", "backpack",
                 "chest"}
 
+# People, creatures and places a narrator likes to add to a scene that does not have them ("a group of
+# students walks past", "you step out of your room"). NOT enforced yet: ungrounded() only counts them for
+# the playtests. They become a rule once its accuracy has been measured on real narrations.
+PEOPLE_WORDS = {"man", "men", "woman", "women", "boy", "girl", "child", "children", "kid", "people", "person", "crowd",
+                "group", "figure", "stranger", "guard", "soldier", "knight", "merchant", "vendor", "shopkeeper", "trader",
+                "villager", "townsfolk", "townspeople", "traveler", "traveller", "adventurer", "student", "worker",
+                "laborer", "farmer", "mage", "priest", "elder", "servant", "maid", "clerk", "bandit", "thief", "beggar",
+                "passerby", "passersby", "resident", "citizen", "patron", "customer", "onlooker", "bystander", "human",
+                "goblin", "orc", "ogre", "dwarf", "elf", "lizardman", "wolf", "beast", "monster", "creature", "animal",
+                "bird", "rat", "horse", "dog", "cat", "demon", "spirit"}
+PLACE_WORDS = {"room", "chamber", "hall", "corridor", "cellar", "building", "house", "hut", "cabin", "tower", "shop", "store",
+               "stall", "inn", "tavern", "temple", "shrine", "church", "castle", "palace", "fortress", "barracks", "workshop",
+               "forge", "smithy", "stable", "barn", "warehouse", "library", "school", "academy", "arena", "market",
+               "marketplace", "square", "plaza", "street", "alley", "district", "quarter", "road", "bridge", "gate",
+               "harbor", "dock", "camp", "village", "town", "city", "site", "garden", "courtyard", "farm", "mine", "ruin"}
+
 # A name at the very start of a sentence ("Zorgblat laughs.") looks like ordinary grammar, so it is only
 # flagged when it is followed by a verb that people do and it is not a pronoun, a plural noun or a known name.
 SKIP_START = COMMON | {"he", "she", "they", "it", "you", "we", "there", "this", "that", "someone", "everyone",
@@ -128,6 +144,20 @@ def check(narration, facts, known, vocab=None, absent=()):
             out.append((i, f"{m.group(1)} is not here and cannot act"))
     if config.AUDIT == "strict" and not out:
         out += [(-1, v) for v in llm_violations(facts, narration)]
+    return out
+
+
+def ungrounded(narration, allowed):
+    """Sentences that bring in people, creatures or places the scene does not have, as (sentence, word).
+    `allowed` are the words of the scene, the engine result and the player's own text. Spoken words are
+    skipped: people may talk about anyone. A measure for the playtests, not (yet) a rule."""
+    stems = {stem(w) for w in allowed}
+    out = []
+    for s in sentences(QUOTED.sub(" ", narration or "")):
+        for w in WORD.findall(s):
+            if (stem(w) in PEOPLE_WORDS or stem(w) in PLACE_WORDS) and stem(w) not in stems:
+                out.append((s.strip(), w.lower()))
+                break
     return out
 
 

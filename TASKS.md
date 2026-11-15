@@ -9,7 +9,8 @@ numbers below are the new plan's numbers.
 
 ## Phases
 - [x] Phase 0: baseline commit, health check, the owner's decisions (2026-11-15)
-- [ ] Phase 1: real-model playtest harness (`sgm playtest`)
+- [x] Phase 8, first part, pulled forward at the owner's request: the app follows the Omarchy theme (0.10.0)
+- [x] Phase 1: real-model playtest harness (`sgm playtest`) and the baseline report (2026-11-15)
 - [ ] Phase 2: split the engine into modules (no behavior change)
 - [ ] Phase 3: narrator honesty, round 2, and the context budget
 - [ ] Phase 4: measure models on this laptop (up to 2 downloads approved)
@@ -21,12 +22,29 @@ numbers below are the new plan's numbers.
 - [ ] Phase 10 (optional, ask first): smarter card recall
 - [ ] Phase 11 (only when the owner says go): Dragon Ball Super world pack
 
+## Found by the Phase 1 baseline (playtests/reports/2026-11-15-wayfarer-12b-gguf-q3-k-m-12288.md)
+- Prompts are NOT being cut: the largest, on a turn built to match as many cards as possible, was 8,561 of
+  12,288 tokens (69%). The median narrator prompt is about 2,200 tokens. Section 5 problem 2 is not real today.
+- The director writes a whole story into the action's "summary" field (180 tokens on average, 700 at the
+  cap). That is most of the 5 s "reading the action" step, and 11 of 106 reads ran out of tokens, failed and
+  were retried (17 s each). Two inputs ("drink the healing potion", "steal from the vendor") were read as
+  "unclear" only because both tries ran out.
+- Bare nouns: in a cave where you carry a sword and a potion, "sword" is read as take and "potion" as use.
+  Refusals keep it safe today (you already have it; full health), but "potion" while hurt would drink it.
+  "guild" and "serpent" are read as talk. Owner's requirement R11: a fragment must never act.
+- The narrator ignores the player's quoted words: both quoted lines in scenario 10 were left out (and the
+  clerk invented a past: "you asked about registering earlier").
+- Header leaks: openings sometimes start with "SCENE NOTES:" or "SCENE - Kingdom of Blumund." (Phase 3).
+- Possible inventions (rough count, Phase 3 labels them): 28 sentences in 17 of 37 narrations, mostly
+  crowds and townsfolk in busy places ("merchants set up their stalls", "townsfolk coming to draw water").
+- Speed: 12,288 context runs 97% on the GPU at 41 tokens a second; 8,192 runs 100% on the GPU at 49. On the
+  same scenarios a narrated turn took 7.4 s against 6.1 s (17% faster at 8,192). The owner decides.
+- Gold set: 56 of 64 inputs read right (87%).
+
 ## Found in Phase 0, not fixed (outside that phase)
 - `uv run python -m sgm` does not read `~/.config/sgm/env` (only the `sgm` command loads it). Without it,
   `config.MODEL` falls back to `qwen3:8b`, not Wayfarer. Phase 1: the harness must name its model and
   context itself. Phase 4: fix the fallback when the model is chosen.
-- Wayfarer at 12,288 context is 97% GPU and 3% CPU (7.1 GB loaded, 6.7 of 8.0 GB VRAM). At 8,000 it is
-  100% GPU (6.6 GB). Phase 1 should measure tokens per second at both sizes before 12,288 stays the default.
 - Two different models (narrator and director) cannot stay loaded together on 8 GB: each swap took 3.6 to
   5.5 s, twice per turn. A data point for Phase 4's director options.
 - The `sgm` command stores this folder's full path, so moving or renaming the folder breaks it until

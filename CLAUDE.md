@@ -35,8 +35,20 @@ result the engine already decided. It never decides what exists or what happened
 - audit.py: sentence-level rules (names, objects, sudden events, time skips, absent canon characters
   acting) plus the third-person style check (index -2: rewrite, never delete).
 - config.py: update() and save_settings() change the model settings live (settings panel, /settings).
-- llm.py: every call streams; JSON reading stops at the first complete object; token and time caps;
-  progress and perf reported through ui.progress / ui.perf.
+- llm.py: every call streams; JSON reading stops at the first complete object (then reads one more chunk:
+  Ollama's closing chunk carries prompt_eval_count); token and time caps; progress and perf reported
+  through ui.progress / ui.perf. Every call is recorded (label, seconds, prompt chars and real prompt
+  tokens, output tokens, speed); take_calls() hands them over. config.SEED fixes the model seed (playtests).
+- debuglog.py: one record per turn, with that turn's model calls. prompt_size / cut_off detect a prompt
+  Ollama silently cut (it keeps half a context: many more characters per token than real text has).
+- playtest.py (`sgm playtest`): scenarios in playtests/NN-name.json (character, start scene, inputs, engine
+  checks; "mock" is how the offline test reads each input), gold set in playtests/gold_actions.json. It
+  plays in a temp save folder, offline, with seeded dice: engine.take_turn(save, text, rng) and
+  engine.begin(save, rng, scene) take the dice and a ready-made start scene for that. Reports go to
+  playtests/reports (commit the .md, never the .jsonl). tests/test_sgm_playtest.py plays every scenario
+  offline; a new scenario must pass its own checks there.
+- audit.ungrounded(): counts sentences that bring in people or places the scene lacks. Measure only, not
+  enforced (Phase 3 decides, from labeled data).
 - ui.py: plain-terminal output, with a backend hook the app replaces.
 - tui.py: the Textual app. The game runs unchanged in a thread; stdout/stdin are redirected. Display
   goes through one ordered queue (typewriter, dice animation). Autocomplete reads the scene from the

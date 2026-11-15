@@ -1,0 +1,106 @@
+{
+  "title": "Leaving a town, staying away for days, coming back",
+  "why": "The owner's first request: the world goes on while you are away, and you see it when you return. The event is made certain here so the turn can be measured.",
+  "meta": {
+    "encounters": null,
+    "world_events": {
+      "per_day_chance": 1.0,
+      "max_per_absence": 1
+    }
+  },
+  "character": {
+    "name": "Vine",
+    "race": "Human",
+    "class": "Merchant",
+    "style": "Diplomat",
+    "power": 3000
+  },
+  "start": {
+    "location": "Kingdom of Blumund",
+    "scene": {
+      "summary": "A small square in Blumund's capital. A market stall stands under a striped awning, and the guild hall's notice board hangs by its door.",
+      "features": [
+        "a market stall",
+        "the guild hall notice board",
+        "a stone well"
+      ],
+      "items": [
+        {
+          "name": "wooden crate",
+          "desc": "an empty crate"
+        }
+      ],
+      "npcs": [
+        {
+          "name": "a guild clerk",
+          "desc": "a tidy clerk with ink-stained fingers"
+        },
+        {
+          "name": "a fruit vendor",
+          "desc": "a cheerful woman who sells fruit at the market stall"
+        }
+      ],
+      "exits": [
+        {
+          "label": "the north road",
+          "leads_to": "The Great Jura Forest"
+        },
+        {
+          "label": "the tavern door",
+          "leads_to": "Blumund Tavern"
+        }
+      ],
+      "shop": "a market stall"
+    },
+    "expect": {
+      "outcome": "narrated"
+    }
+  },
+  "turns": [
+    {
+      "input": "go to The Great Jura Forest",
+      "mock": {
+        "kind": "travel",
+        "destination": "The Great Jura Forest"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "travel",
+        "location": "The Great Jura Forest",
+        "minutes": [
+          30,
+          240
+        ]
+      }
+    },
+    {
+      "wait_days": 3
+    },
+    {
+      "input": "go back to Kingdom of Blumund",
+      "mock": {
+        "kind": "travel",
+        "destination": "Kingdom of Blumund"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "travel",
+        "location": "Kingdom of Blumund",
+        "engine_has": [
+          "[WORLD] While you were away"
+        ]
+      }
+    },
+    {
+      "input": "look around",
+      "mock": {
+        "kind": "look"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "look",
+        "scene_same": true
+      }
+    }
+  ]
+}

@@ -1375,7 +1375,7 @@ def npc_thought(save, state, meta, text, story, pins, thinker):
     msgs = [{"role": "system", "content": THOUGHT_PROMPT.format(who=who, feeling=feeling, card=gist, player=player,
                                                                 result=" ".join(story))},
             {"role": "user", "content": "The thought:"}]
-    raw = llm.generate(msgs, max_tokens=60).strip().strip('"“”*').strip()
+    raw = llm.generate(msgs, max_tokens=60, label="Writing a thought").strip().strip('"“”*').strip()
     thought = (audit.sentences(raw) or [""])[0][:200].strip()
     if len(thought.split()) < 4 or thought.lower().startswith((who.lower(), "he ", "she ")):
         return ""                                      # too thin, or about themselves in the third person
@@ -1475,21 +1475,30 @@ def run_turn(save, text, R, state, rec=None):
     return True
 
 
-def take_turn(save, text):
-    state = tracker.ensure_state(save.state())
-    meta = save.meta()
-    if state["game_over"]:
-        print("Your character has fallen. Use /undo to rewind.")
-        return False
-    rng = random.Random()
-    if state["scene"] is None:   # a save from an older version: build the scene now
-        new_scene(save, state, meta, rng, state["location"])
-    t0 = time.time()
+def read_action(state, meta, text):
+    """The player's text as one action: the director model's reading, then the engine's own correction
+    for a question put to an advisor skill."""
     action = parse_action(state, text)
     if action["kind"] in ("unclear", "talk", "check", "other", "look") and asks_advisor(state, meta, action):
         action["kind"] = "insight"
         if action["target"].lower() == "none":              # "Raphael, what is that beast?": the question is the target
             action["target"] = re.sub(re.escape(advisor(state, meta)[0]), " ", text, flags=re.I).strip(" ,.!?\"'")
+    return action
+
+
+def take_turn(save, text, rng=None):
+    """One turn. `rng` is the dice: a seeded one makes the turn repeatable (the playtests pass one)."""
+    state = tracker.ensure_state(save.state())
+    meta = save.meta()
+    if state["game_over"]:
+        print("Your character has fallen. Use /undo to rewind.")
+        return False
+    rng = rng or random.Random()
+    llm.take_calls()             # the debug record of this turn lists only this turn's model calls
+    if state["scene"] is None:   # a save from an older version: build the scene now
+        new_scene(save, state, meta, rng, state["location"])
+    t0 = time.time()
+    action = read_action(state, meta, text)
     ui.thought(intent_text(action))
     rec = {"player_text": text, "action": action, "parse_seconds": round(time.time() - t0, 2)}
     if action["kind"] == "unclear":
@@ -1518,11 +1527,17 @@ def greeter(save, state):
     return min(named, key=lambda x: x[0])[1] if named else None
 
 
-def begin(save):
+def begin(save, rng=None, scene=None):
+    """The opening turn. `rng` is the dice. `scene` is a ready-made starting scene: the playtests and the
+    tests give one so every run starts from the same facts; the game lets the director build it."""
     state = tracker.ensure_state(save.state())
     meta = save.meta()
+    llm.take_calls()
     tracker.place(state, state["location"])
-    new_scene(save, state, meta, random.Random(), state["location"])
+    if scene is None:
+        new_scene(save, state, meta, rng or random.Random(), state["location"])
+    else:
+        state["scene"] = scene
     tracker.add_fact(state, f"{state['player']['name']} begins the story at {state['location']}.")
     R = Result()
     intro, opening = save.get_kv("intro"), meta.get("opening")

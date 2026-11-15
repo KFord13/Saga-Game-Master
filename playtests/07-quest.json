@@ -1,0 +1,105 @@
+{
+  "title": "Asking for work in a town, traveling, finishing the job",
+  "why": "Quests are tracked by the engine: the job, its place and its target are engine facts, and finishing it is decided by what the player does there.",
+  "meta": {
+    "encounters": null
+  },
+  "character": {
+    "name": "Vine",
+    "race": "Human",
+    "class": "Swordsmen",
+    "style": "Fighter",
+    "power": 2500
+  },
+  "start": {
+    "location": "Kingdom of Blumund",
+    "scene": {
+      "summary": "A small square in Blumund's capital. A market stall stands under a striped awning, and the guild hall's notice board hangs by its door.",
+      "features": [
+        "a market stall",
+        "the guild hall notice board",
+        "a stone well"
+      ],
+      "items": [
+        {
+          "name": "wooden crate",
+          "desc": "an empty crate"
+        }
+      ],
+      "npcs": [
+        {
+          "name": "a guild clerk",
+          "desc": "a tidy clerk with ink-stained fingers"
+        },
+        {
+          "name": "a fruit vendor",
+          "desc": "a cheerful woman who sells fruit at the market stall"
+        }
+      ],
+      "exits": [
+        {
+          "label": "the north road",
+          "leads_to": "The Great Jura Forest"
+        },
+        {
+          "label": "the tavern door",
+          "leads_to": "Blumund Tavern"
+        }
+      ],
+      "shop": "a market stall"
+    },
+    "expect": {
+      "outcome": "narrated"
+    }
+  },
+  "turns": [
+    {
+      "input": "ask for work",
+      "mock": {
+        "kind": "quest"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "quest",
+        "minutes": 15,
+        "quests": 1,
+        "engine_has": [
+          "[QUEST] New quest"
+        ]
+      }
+    },
+    {
+      "input": "go to {quest_place}",
+      "mock": {
+        "kind": "travel"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "travel",
+        "engine_has": [
+          "[TRAVEL]",
+          "objective done"
+        ]
+      }
+    },
+    {
+      "by_goal": {
+        "kill": "attack {quest_target}",
+        "obtain": "take the {quest_target}",
+        "talk": "talk to {quest_target}"
+      },
+      "until": "QUEST COMPLETE",
+      "max": 10,
+      "expect": {
+        "outcome": "narrated"
+      },
+      "last": {
+        "quests": 0,
+        "engine_has": [
+          "[XP]"
+        ],
+        "game_over": false
+      }
+    }
+  ]
+}

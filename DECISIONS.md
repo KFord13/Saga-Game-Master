@@ -32,6 +32,7 @@ before it plans. Only the owner changes a decision; when he does, update the ent
 
 - With "latest canon" as the story point, no canon event lies after the cutoff, so Phase 5's optional
   canon timeline has nothing to seed for Tensura. Confirm with the owner in Phase 5.
-- Whether 12,288 stays the default context. At that size 3% of the model runs on the CPU (at 8,000 it is
-  100% on the GPU). Phase 1 measures the speed of both; the owner decides with the numbers.
+- Whether 12,288 stays the default context. Measured in Phase 1 on the same scenarios: 12,288 is 97% GPU,
+  41 tokens a second, 7.4 s per narrated turn, room for 30,758 characters of story cards; 8,192 is 100% GPU,
+  49 tokens a second, 6.1 s per turn, room for 16,422 characters. No prompt was cut at either size.
 - Geography, threats and factions for Tensura (Phase 5) will be marked "needs owner review" here.

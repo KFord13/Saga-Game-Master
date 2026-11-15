@@ -1,0 +1,104 @@
+{
+  "title": "A question that pulls in a lot of lore",
+  "why": "The biggest prompts come from turns that match many story cards at once. This one is built to find the worst case: can a prompt outgrow the context? Ollama cuts an over-long prompt without a word, and the narrator's rules are the first thing to go.",
+  "meta": {
+    "encounters": null
+  },
+  "character": {
+    "name": "Vine",
+    "race": "Human",
+    "class": "Merchant",
+    "style": "Diplomat",
+    "power": 3000
+  },
+  "start": {
+    "location": "Capital City Tempest",
+    "scene": {
+      "summary": "A wide, clean plaza paved with pale stone in the middle of the capital. Low buildings with tiled roofs line its edges.",
+      "features": [
+        "a stone fountain",
+        "pale paving stones",
+        "tiled-roof buildings"
+      ],
+      "items": [],
+      "npcs": [
+        {
+          "name": "Rimuru",
+          "desc": "the ruler of Tempest, a small figure with long blue-silver hair",
+          "power": 171157789
+        },
+        {
+          "name": "Benimaru",
+          "desc": "a tall red-haired kijin general",
+          "power": 4397788
+        },
+        {
+          "name": "Shuna",
+          "desc": "a pink-haired oni princess in a white robe"
+        }
+      ],
+      "exits": [
+        {
+          "label": "the main street north",
+          "leads_to": "Tempest Market Street"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated",
+      "present": [
+        "Rimuru",
+        "Benimaru",
+        "Shuna"
+      ]
+    }
+  },
+  "turns": [
+    {
+      "input": "I ask Rimuru about Veldora, Milim, Guy Crimson, Shion, Diablo, Souei, Hinata, Ramiris, the Octagram, the Eastern Empire, Dwargon, the Labyrinth, the Jura Tempest Federation, magicules and unique skills",
+      "mock": {
+        "kind": "talk",
+        "target": "Rimuru"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "talk",
+        "about": "Rimuru",
+        "minutes": 10,
+        "present": [
+          "Rimuru",
+          "Benimaru",
+          "Shuna"
+        ]
+      }
+    },
+    {
+      "input": "talk to Benimaru about the Harvest Festival, True Demon Lords, the Ten Great Demon Lords and Clayman",
+      "mock": {
+        "kind": "talk",
+        "target": "Benimaru"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "talk",
+        "about": "Benimaru",
+        "present": [
+          "Rimuru",
+          "Benimaru",
+          "Shuna"
+        ]
+      }
+    },
+    {
+      "input": "look around",
+      "mock": {
+        "kind": "look"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "look",
+        "scene_same": true
+      }
+    }
+  ]
+}

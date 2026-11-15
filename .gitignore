@@ -6,3 +6,4 @@ worlds/*/cards.backup-*.json
 worlds/*/world.json.bak-*
 /Anime World_*.json
 graphify-out/
+playtests/reports/*.jsonl

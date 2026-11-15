@@ -91,6 +91,28 @@ class LlmTests(unittest.TestCase):
         self.assertEqual(calls[0], ("Narrating", 0))              # shown before the first token arrives
         self.assertTrue(all(label == "Narrating" for label, _ in calls))
 
+    def test_every_call_reports_its_real_prompt_size(self):
+        llm.take_calls()
+        done = {"message": {"content": ""}, "done": True, "done_reason": "stop", "prompt_eval_count": 9000, "eval_count": 62,
+                "eval_duration": 2_000_000_000}
+        llm._chunks = lambda payload: (c for c in [chunk("You wait."), done])
+        llm.generate([{"role": "system", "content": "x" * 30000}, {"role": "user", "content": "y" * 6000}], label="Writing a thought")
+        llm._chunks = lambda payload: (c for c in [chunk('{"a": 1}'), dict(done, prompt_eval_count=1100)])
+        self.assertEqual(llm.json_chat([{"role": "user", "content": "hi"}], {"properties": {"destination": 1}}), {"a": 1})
+        thought, parse = llm.take_calls()
+        self.assertEqual((thought["label"], thought["prompt_tokens"], thought["prompt_chars"], thought["output_tokens"],
+                          thought["tokens_per_second"], thought["num_ctx"]), ("Writing a thought", 9000, 36000, 62, 31.0, config.NUM_CTX))
+        self.assertEqual((parse["label"], parse["prompt_tokens"], parse["ok"]), ("Reading your action", 1100, True))   # one look past the answer
+        self.assertEqual(llm.take_calls(), [])                           # taking them starts the list again
+
+    def test_a_seed_makes_the_model_repeatable(self):
+        self.assertNotIn("seed", llm._payload([], True)["options"])       # the game itself never fixes it
+        config.SEED = 7
+        try:
+            self.assertEqual(llm._payload([], True)["options"]["seed"], 7)
+        finally:
+            config.SEED = None
+
     def test_each_kind_of_call_gets_a_readable_label(self):
         self.assertEqual(llm._label_for({"properties": {"features": 1}}), "Building the scene")
         self.assertEqual(llm._label_for({"properties": {"kind": 1, "destination": 1}}), "Reading your action")

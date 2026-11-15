@@ -1,6 +1,6 @@
 import sys
 
-TOOLS = {"import-aid", "worlds", "refresh", "wiki", "migrate"}
+TOOLS = {"import-aid", "worlds", "refresh", "wiki", "migrate", "playtest"}
 HELP = """SGM: Saga GameMaster
 
   sgm                  start the game (full-screen app)
@@ -10,6 +10,8 @@ HELP = """SGM: Saga GameMaster
   sgm wiki ...         wiki tools (test, sync, link, verify, review)
   sgm refresh SLOT     copy the latest cards into a save slot
   sgm migrate OLD_DIR  bring your card fixes and wiki downloads over from an older SGM folder
+  sgm playtest         play the scripted scenarios against the real model and write a report
+                       (sgm playtest --help for the options; --quick is a 2 minute run)
 """
 
 args = sys.argv[1:]

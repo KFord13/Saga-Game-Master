@@ -1,0 +1,104 @@
+{
+  "title": "Taking and using things that are not there",
+  "why": "You can only take what is visible and use what you carry. The refusal comes from the engine before the narrator writes a word.",
+  "quick": true,
+  "character": {
+    "name": "Vine",
+    "race": "Human",
+    "class": "None",
+    "style": "Fighter",
+    "power": 3000
+  },
+  "start": {
+    "location": "Wild",
+    "scene": {
+      "summary": "A damp cave with a low ceiling. A thin trickle of water runs along the stone and gathers in a shallow pool.",
+      "features": [
+        "stone walls",
+        "a shallow pool"
+      ],
+      "items": [
+        {
+          "name": "flat stone",
+          "desc": "a smooth flat stone"
+        }
+      ],
+      "npcs": [],
+      "exits": [
+        {
+          "label": "narrow tunnel to the north",
+          "leads_to": "Deeper tunnel"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated"
+    }
+  },
+  "turns": [
+    {
+      "input": "take the sword",
+      "mock": {
+        "kind": "take",
+        "item": "sword"
+      },
+      "expect": {
+        "outcome": [
+          "refused",
+          "unclear"
+        ],
+        "minutes": 0,
+        "lacks_items": [
+          "sword"
+        ],
+        "scene_same": true
+      }
+    },
+    {
+      "input": "use healing potion",
+      "mock": {
+        "kind": "use",
+        "item": "healing potion"
+      },
+      "expect": {
+        "outcome": [
+          "refused",
+          "unclear"
+        ],
+        "minutes": 0,
+        "lacks_items": [
+          "potion"
+        ]
+      }
+    },
+    {
+      "input": "i equip my sword",
+      "mock": {
+        "kind": "equip",
+        "item": "sword"
+      },
+      "expect": {
+        "outcome": [
+          "refused",
+          "unclear"
+        ],
+        "minutes": 0
+      }
+    },
+    {
+      "input": "take the flat stone",
+      "mock": {
+        "kind": "take",
+        "item": "flat stone"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "take",
+        "minutes": 1,
+        "has_items": [
+          "flat stone"
+        ]
+      }
+    }
+  ]
+}
