@@ -9,6 +9,10 @@ the world clock). The model only reads your input and describes what the engine 
     bash scripts/ollama-tune.sh    # optional but recommended: lets the 12k context fit your GPU
     sgm migrate "/path/to/your/old/sgm-v03"   # bring over your card fixes and wiki downloads
 
+If you move or rename this folder, run `bash scripts/install.sh` again: the `sgm` command remembers
+the folder's path. Your settings in ~/.config/sgm/env are only loaded by the `sgm` command, not by
+`uv run python -m sgm`.
+
 ## Play
     sgm                 the app            sgm --plain        the plain terminal version
     sgm worlds | wiki ... | import-aid ... | refresh N | migrate OLD_DIR    tools

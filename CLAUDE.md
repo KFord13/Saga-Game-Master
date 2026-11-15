@@ -46,6 +46,8 @@ result the engine already decided. It never decides what exists or what happened
   world.json settings, never hardcoded to Tensura.
 
 ## Rules for working in this repo
+- The build plan is FABLE_PROMPT.md (phases and working rules). The owner's choices are in DECISIONS.md.
+  Read both before starting a phase; TASKS.md says which phase is next.
 - Never overwrite worlds/*/cards.json, wiki_cache/, proposals.json or saves (~/.local/share/sgm/saves)
   without a backup.
 - Every behavior change needs a test. Never let model output change game state without validation.

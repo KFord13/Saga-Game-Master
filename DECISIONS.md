@@ -1,0 +1,37 @@
+# Decisions (the owner's choices)
+
+Answered by the owner on 2026-11-15, in Phase 0 of FABLE_PROMPT.md. Every later phase reads this file
+before it plans. Only the owner changes a decision; when he does, update the entry and its date.
+
+## Game and lore
+
+| # | Question | Decision | What it means |
+|---|---|---|---|
+| D1 | Story point (`canon_cutoff`) | **Latest canon, no cutoff** | world.json `canon_cutoff` stays "latest canon". Anything published may appear in the game, and Phase 9 may fact-check against the whole wiki with no spoiler filter. |
+| D2 | Can named canon characters die? | **Yes, by real power rules** | In world events and fights (Phase 5), a named character can die, but only to something well above their own power tier. Deaths belong to one save (its dead list); cards.json is never changed by a death. |
+| D3 | Harshness | **Both on by default for Tensura** | Phase 6 builds lasting injuries (healed by days of rest or a healer) and real skill limits (a magicule pool; empty pool means the skill is refused), switched on in the Tensura world pack. Worlds without the keys behave as before. |
+| D4 | Follow the Omarchy theme? | **Yes** | Phase 8 maps the active Omarchy theme's colors onto the app and follows theme changes while it runs. Falls back to today's colors when no theme is found. |
+| D5 | Download extra models to test? | **Yes, up to 2** | Phase 4 may pull up to two extra models (about 5 to 8 GB each; 504 GB were free on 2026-11-15). Say the name and size before each pull. Never delete a model without asking. |
+| D6 | Fact-check cards with Claude? | **Yes, all the important cards** | Phase 9: Claude checks the core cast, the start places and the main factions (likely 100 or more cards) against the downloaded wiki pages and writes proposals. The owner still reviews every change in `sgm wiki review`. It uses a lot of his Claude plan: say how many cards before each batch. |
+| D7 | Dragon Ball Super | **Not yet** | Phase 11 does not start until the owner says go. |
+
+## Files and setup (done in Phase 0)
+
+- `graphify-out/`: deleted, the owner's choice. It is also listed in `.gitignore`, so a rebuilt one is
+  never committed.
+- `Anime World_ That Time I Got Reincarnated As A Slime.json`: stays in the project folder, out of git
+  (`.gitignore`). It is the only copy of that export, so never delete or move it.
+- `worlds/*/world.json.bak-*`: skipped by git; the files stay on disk.
+- The `sgm` command and the app-launcher entry: reinstalled with `scripts/install.sh` so they point at
+  this folder. They pointed at `sgm-v05`, which no longer exists.
+- Model setup in `~/.config/sgm/env`: Wayfarer-12B Q3_K_M as narrator and director at 12,288 context.
+  It was qwen3:8b as narrator, Wayfarer as director, 8,000 context. The old file is kept as
+  `~/.config/sgm/env.bak-20261115-015342`. Phase 1 measures this setup as the baseline.
+
+## Open points (not decided yet)
+
+- With "latest canon" as the story point, no canon event lies after the cutoff, so Phase 5's optional
+  canon timeline has nothing to seed for Tensura. Confirm with the owner in Phase 5.
+- Whether 12,288 stays the default context. At that size 3% of the model runs on the CPU (at 8,000 it is
+  100% on the GPU). Phase 1 measures the speed of both; the owner decides with the numbers.
+- Geography, threats and factions for Tensura (Phase 5) will be marked "needs owner review" here.
