@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.11.0
+AI Dungeon features
+- Do and Say modes: ctrl+t switches the input box between do and say (the mode is written on the box, and
+  the footer says how to switch back). In Say mode what you type is spoken. /say TEXT and /do TEXT work
+  everywhere, the plain terminal too.
+- Your spoken words go into the story exactly as you typed them, written by the engine
+  (You say, "Where is the guild?"); the narrator only writes how the others react. In the first playtest
+  the narrator dropped them every time.
+- Say something without a name and it goes to whoever you were talking to, or to the only person here.
+  With several people and no conversation yet, the game asks to whom (no time passes). Alone, you say it aloud.
+- Author's Note (/note TEXT): how you want the story told (tone, pacing, focus), up to 300 characters. The
+  narrator gets it every turn as style, never as fact. /note shows it, /note clear removes it.
+- Plot Essentials (/essentials TEXT): background the narrator always knows, up to 1,500 characters. It counts
+  as lore, like a story card: a person named there is never present because of it.
+- Your notebook: /notes TEXT adds a note with the day and place, /notes lists them. Never sent to the model.
+- /export writes the whole story (what you typed, the engine lines, the narration) to a markdown file in
+  ~/.local/share/sgm/exports and prints where.
+- The note, the essentials and the notebook belong to the save but not to a turn: /undo leaves them alone.
+
+Fixes
+- The narrator copied whole lines from the turn before, people's thoughts included ("He thinks: ..."). The
+  earlier turns it is shown for style now hold only its own prose.
+- The theme tests added in 0.10.0 wrote to, and then deleted, the real Omarchy theme folder
+  (~/.local/state/omarchy/current) when the whole test suite ran. The game itself only ever reads that
+  folder. The tests are now pinned to a temporary folder and refuse to write anywhere else. If your theme
+  was hit: `omarchy theme set <your theme>` rebuilds the folder.
+
 ## 0.10.0
 App: your Omarchy theme
 - The app's colors follow the active Omarchy theme (its colors.toml in ~/.local/state/omarchy/current/theme)

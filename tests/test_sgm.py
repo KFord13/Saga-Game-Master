@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 import httpx  # noqa: E402
 
-from sgm import audit, cards as cardmod, chargen, config, db, dice, engine, llm, main, scene, tracker, ui, wiki, world  # noqa: E402
+from sgm import audit, cards as cardmod, chargen, config, db, debuglog, dice, engine, llm, main, scene, tracker, ui, wiki, world  # noqa: E402
 
 CAVE = {"summary": "A damp cave with a low ceiling and a trickle of water.",
         "features": ["stone walls", "a shallow pool"],
@@ -919,7 +919,8 @@ class StrictGameTests(unittest.TestCase):
         self.assertIn("Blade Transformation (skill):", self.m.last_user)        # every turn, not only the first few
         self.assertEqual(self.turn(A("check", skill="fire magic")), 1)         # a magic type, not a named skill: allowed
         self.assertNotIn("SKILL", self.engine_text())
-        self.assertEqual(self.turn(A("talk", target="none", skill="Predator")), 0)   # nobody here: talk refuses, not the skill
+        self.assertEqual(self.turn(A("talk", target="none", skill="Predator")), 1)   # a skill named in talk is not refused...
+        self.assertIn("speaks aloud. No one is here", self.engine_text())        # ...and with nobody here, it is said aloud
 
     def test_the_advisor_skill_finds_what_is_hidden_and_takes_no_time(self):
         self.assertEqual(self.turn(A("insight")), 0)                            # no advisor skill: refused
@@ -1021,8 +1022,96 @@ class StrictGameTests(unittest.TestCase):
     def test_dialogue_rules_reach_the_narrator(self):
         self.turn(A("look"), '"Hello?" I call out.')
         self.assertIn("Spoken words go in double quotes", self.m.last_system)
-        self.assertIn("says exactly those words", self.m.last_system)
+        self.assertIn("the game writes what they say", self.m.last_system)
+        self.assertIn('PLAYER SAID (the game has already written this line; do not repeat it): You say, "Hello?"', self.m.last_user)
         self.assertIn("the way their CARDS describe them", self.m.last_system)
+
+    # ---------------- v0.11: Say mode, Author's Note, Plot Essentials, notes, export ----------------
+    def test_your_spoken_words_are_written_by_the_engine_exactly(self):
+        self.m.drafts.append("The clerk looks up from his ledger.")     # a narrator that leaves your words out
+        self.assertEqual(self.turn(A("look"), '"Thank you," I tell the clerk. "Where is the guild?"'), 1)
+        said = self.save.recent(1)[0]["narration"]
+        self.assertTrue(said.startswith('You say, "Thank you. Where is the guild?"\n\nThe clerk looks up'))
+        self.assertEqual(engine.player_said("no quotes here"), "")
+        self.assertEqual(engine.speech("Where is the guild?"), 'say "Where is the guild?"')     # Say mode
+        self.assertEqual(engine.speech('say "hi"'), 'say "hi"')                                  # never wrapped twice
+        self.assertEqual(self.turn(A("talk", target="Rimuru"), 'say "hi" to Rimuru'), 0)         # refused: nothing is said
+        self.assertTrue(self.save.recent(1)[0]["narration"].startswith('You say, "Thank you.'))
+
+    def test_the_style_reference_holds_only_the_narrators_own_prose(self):
+        st = self.save.state()
+        st["scene"]["npcs"].append({"name": "Gobta", "desc": "a goblin rider", "hostile": False})
+        self.save.update_state(st)
+        self.m.drafts.append("Gobta grins at you.")
+        self.turn(A("talk", target="Gobta"), '"Hello," I tell Gobta.')
+        said = self.save.recent(1)[0]["narration"]
+        self.assertIn('You say, "Hello."', said)
+        self.assertIn("(Gobta thinks: This one seems kind.)", said)
+        self.turn(A("look"))
+        style = self.m.last_user.split("STYLE REFERENCE ONLY")[1].split("PLAYER ATTEMPT")[0]
+        self.assertIn("Gobta grins at you.", style)
+        self.assertNotIn("You say", style)                     # the narrator would copy these
+        self.assertNotIn("thinks", style)
+
+    def test_saying_something_without_a_name_goes_to_whoever_you_were_talking_to(self):
+        st = self.save.state()
+        st["scene"]["npcs"] += [{"name": "a guild clerk", "desc": "", "hostile": False},
+                                {"name": "a fruit vendor", "desc": "", "hostile": False}]
+        self.save.update_state(st)
+        self.assertEqual(self.turn(A("talk", target="none"), 'say "Hello?"'), 0)                 # two people: to whom?
+        self.assertIn("Say it to whom? Here: a guild clerk, a fruit vendor.", debuglog.last()["engine_lines"][0])
+        self.assertEqual(self.turn(A("talk", target="a guild clerk"), "talk to the clerk"), 1)
+        self.assertEqual(self.turn(A("talk", target="none"), 'say "Where is the guild?"'), 1)
+        self.assertIn("[TALK] Vine speaks with a guild clerk.", self.engine_text())              # the conversation goes on
+        st = self.save.state()
+        st["scene"]["npcs"] = [n for n in st["scene"]["npcs"] if n["name"] == "a fruit vendor"]
+        st["scene"].pop("talking_to")
+        self.save.update_state(st)
+        self.assertEqual(self.turn(A("talk", target="none"), 'say "Nice apples."'), 1)
+        self.assertIn("speaks with a fruit vendor", self.engine_text())                         # the only one here
+
+    def test_authors_note_and_plot_essentials_reach_the_narrator_and_survive_undo(self):
+        out = []
+        main.text_setting(self.save, "note", "Grim and slow. Short sentences.", out.append)
+        main.text_setting(self.save, "essentials", "Vine is searching for a lost sister named Mirelle.", out.append)
+        main.text_setting(self.save, "note", "x" * (config.NOTE_CHARS + 1), out.append)
+        self.assertIn("Not saved", out[-1])                                                # too long: refused, not cut
+        self.turn(A("look"))
+        self.assertIn("AUTHOR'S NOTE (how the player wants the story told: style only, never a fact; it changes nothing "
+                      "that happens): Grim and slow. Short sentences.", self.m.last_user)
+        self.assertIn("PLOT ESSENTIALS (background the player wrote: lore, not presence", self.m.last_user)
+        self.assertLess(self.m.last_user.index("PLOT ESSENTIALS"), self.m.last_user.index("CARDS (background"))
+        self.m.drafts.append("You think of Mirelle.")                     # a name from the essentials is known lore
+        self.turn(A("look"))
+        self.assertEqual(self.save.recent(1)[0]["narration"], "You think of Mirelle.")
+        self.save.undo()
+        self.assertEqual(self.save.get_kv("note"), "Grim and slow. Short sentences.")       # not part of a turn
+        main.text_setting(self.save, "note", "clear", out.append)
+        self.turn(A("look"))
+        self.assertNotIn("AUTHOR'S NOTE", self.m.last_user)
+        main.text_setting(self.save, "note", "", out.append)
+        self.assertTrue(out[-1].startswith("No Author's Note yet."))
+
+    def test_your_notebook_never_reaches_the_model(self):
+        out = []
+        main.notes_command(self.save, self.save.state(), "the clerk lied about the road", out.append)
+        main.notes_command(self.save, self.save.state(), "", out.append)
+        self.assertIn("1. Day 1 08:", out[-1])
+        self.assertIn("the clerk lied about the road", out[-1])
+        self.turn(A("look"))
+        self.assertNotIn("lied about the road", self.m.last_user + self.m.last_system)
+
+    def test_export_writes_the_whole_story(self):
+        self.m.drafts.append("You pick up the stone. It is cold.")
+        self.turn(A("take", item="flat stone"), "take the stone")
+        path = main.export_story(self.save)
+        text = path.read_text()
+        self.assertTrue(path.is_relative_to(config.SAVE_DIR.parent / "exports"))
+        self.assertTrue(text.startswith("# Vine: That Time I Got Reincarnated as a Slime"))
+        for part in ("2 turns", "## 1. Day 1 08:00, Wild", "> take the stone", "[TAKE] Vine picks up the flat stone.",
+                     "You pick up the stone. It is cold."):
+            self.assertIn(part, text)
+        self.assertNotIn(f"> {engine.OPENING}", text)
 
     # ---------------- v0.8: companions ----------------
     def loyal(self, *names):

@@ -1,4 +1,7 @@
+import json
+import re
 import sys
+import time
 from collections import Counter
 
 from . import chargen, config, db, debuglog, dice, engine, llm, scene, tracker, ui, wiki, world
@@ -6,6 +9,12 @@ from . import chargen, config, db, debuglog, dice, engine, llm, scene, tracker, 
 # One list of commands, used for /help and for the app's autocomplete.
 COMMANDS = [
     ("/help", "", "show all commands"),
+    ("/say", "TEXT", "say it, word for word (in the app, ctrl+t switches to Say mode)"),
+    ("/do", "TEXT", "do it (the usual way of typing)"),
+    ("/note", "[TEXT]", "Author's Note: tone, pacing, focus for the narrator (/note clear)"),
+    ("/essentials", "[TEXT]", "Plot Essentials: background the narrator always knows"),
+    ("/notes", "[TEXT]", "your own notebook: add a note, or read them (never sent to the model)"),
+    ("/export", "", "write the whole story to a markdown file"),
     ("/stats", "", "your character sheet"),
     ("/inventory", "", "what you are carrying (also /inv, /i)"),
     ("/quests", "", "your quests (also /q)"),
@@ -139,6 +148,64 @@ def show_stats(state, meta):
         print(("  ready: " if engine.qualifies(state, e) else "  ") + engine.needs_text(e, meta))
 
 
+TEXTS = {   # the player's own texts for the narrator: (title, limit in config, what it is for)
+    "note": ("Author's Note", "NOTE_CHARS", "how the story is told: tone, pacing, focus. The narrator reads it "
+             "every turn; it never adds facts"),
+    "essentials": ("Plot Essentials", "ESSENTIALS_CHARS", "background the narrator always knows: lore, never who is here"),
+}
+
+
+def text_setting(save, key, arg, out=print):
+    """/note and /essentials: show, set or clear one of the player's texts for the narrator. Kept with the save,
+    outside the turns, so /undo leaves it alone."""
+    title, limit, what = TEXTS[key][0], getattr(config, TEXTS[key][1]), TEXTS[key][2]
+    if not arg:
+        now = save.get_kv(key)
+        out(f"{title}: {now}" if now else f"No {title} yet. /{key} TEXT sets it ({what}). /{key} clear removes it.")
+    elif arg.lower() == "clear":
+        save.set_kv(key, None)
+        out(f"{title} removed.")
+    elif len(arg) > limit:
+        out(f"Not saved: that is {len(arg)} characters, and the limit is {limit}.")
+    else:
+        save.set_kv(key, arg)
+        out(f"{title} saved. The narrator reads it from the next turn.")
+
+
+def notes_command(save, state, arg, out=print):
+    """/notes: the player's own notebook. Kept in the save, never sent to the model."""
+    notes = json.loads(save.get_kv("notes") or "[]")
+    if arg:
+        notes.append(f"{ui.fmt_clock(state['clock'])}, {state['location']}: {arg}")
+        save.set_kv("notes", json.dumps(notes, ensure_ascii=False))
+        out(f"Noted. You have {len(notes)} note{'s' if len(notes) != 1 else ''}; the model never sees them.")
+    else:
+        out("\nYOUR NOTES (only you see them)\n" + ("\n".join(f"  {i}. {n}" for i, n in enumerate(notes, 1))
+                                                    or "  (none yet: /notes TEXT adds one)"))
+
+
+def export_story(save):
+    """The whole story as a markdown file: what you typed, what the engine decided, and the narration.
+    Returns the file's path (~/.local/share/sgm/exports)."""
+    state, rows = save.state(), save.turns()
+    p = state["player"]
+    md = [f"# {p['name']}: {state['story']}", "", save.get_kv("intro") or "", "",
+          f"Slot {save.slot}, {len(rows)} turns, exported {time.strftime('%Y-%m-%d %H:%M')} with SGM {config.VERSION}."]
+    for i, r in enumerate(rows, 1):
+        after = json.loads(r["state_after"])
+        md += ["", f"## {i}. {ui.fmt_clock(after['clock'])}, {after['location']}", ""]
+        if r["player_input"] != engine.OPENING:
+            md += [f"> {r['player_input']}", ""]
+        if r["engine_text"]:
+            md += ["```", r["engine_text"], "```", ""]
+        md += [r["narration"]] if r["narration"] else []
+    name = re.sub(r"[^a-z0-9]+", "-", p["name"].lower()).strip("-") or "story"
+    path = config.SAVE_DIR.parent / "exports" / f"slot{save.slot}-{name}-{time.strftime('%Y%m%d-%H%M%S')}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(md).rstrip() + "\n", encoding="utf-8")
+    return path
+
+
 def play(save):
     print("\n(type /help for commands)")
     while True:
@@ -178,6 +245,17 @@ def play(save):
                     print(f"Abandoned '{q['title']}'.")
             elif cmd == "settings":
                 settings_command(arg)
+            elif cmd in ("say", "do"):
+                if not arg:
+                    print(f"Usage: /{cmd} TEXT")
+                else:
+                    engine.take_turn(save, engine.speech(arg) if cmd == "say" else arg)
+            elif cmd in TEXTS:
+                text_setting(save, cmd, arg)
+            elif cmd == "notes":
+                notes_command(save, tracker.ensure_state(state), arg)
+            elif cmd == "export":
+                print(f"The story is written to {export_story(save)}")
             elif cmd == "debug":
                 print(debuglog.report())
             elif cmd == "scene":

@@ -19,6 +19,10 @@ sys.path.insert(0, str(ROOT))
 from sgm import audit, config, db, engine, llm, scene, theme, tui, ui  # noqa: E402
 from textual.widgets import Button  # noqa: E402
 
+# Set it on config itself: another test file may have imported config already, and then the environment
+# variable above comes too late. (It did once, and these tests wrote to and deleted the real Omarchy theme.)
+config.THEME_FILE = TMP / "omarchy" / "theme" / "colors.toml"
+
 # Two Omarchy themes (the colors.toml format): one of grays only, one with colors.
 ASH = ('mode = "dark"\naccent = "#626262"\nbackground = "#121212"\nforeground = "#e0e0e0"\nbright_foreground = "#fafafa"\n'
        'red = "#8a8a8a"\nyellow = "#9e9e9e"\ngreen = "#767676"\ncyan = "#767676"\nblue = "#626262"\nmagenta = "#8a8a8a"\n')
@@ -370,6 +374,8 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
     # ---------------- v0.10: the colors follow the Omarchy theme ----------------
     def use_theme(self, text):
         """Write an Omarchy theme where the app looks for one; put everything back after the test."""
+        if not config.THEME_FILE.is_relative_to(TMP):          # never the machine's real theme, whatever happens
+            self.fail(f"refusing to write a test theme outside the temp folder: {config.THEME_FILE}")
         config.THEME_FILE.parent.mkdir(parents=True, exist_ok=True)
         config.THEME_FILE.write_text(text)
         (config.THEME_FILE.parent.parent / "theme.name").write_text("tokyo-night\n")
@@ -450,6 +456,47 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
             await pilot.pause(0.1)
             self.assertEqual(app.theme, "ansi-light")              # a light Omarchy theme: the light variant
             await pilot.press("ctrl+q")
+
+    # ---------------- v0.11: Do and Say modes ----------------
+    async def test_say_mode_speaks_what_you_type(self):
+        got = []
+
+        def runner():
+            for _ in range(3):
+                got.append(input("> "))
+
+        app = tui.SGMApp(runner)
+        async with app.run_test(size=(110, 24)) as pilot:
+            entry = app.query_one("#entry")
+
+            async def send(text):
+                for _ in range(100):
+                    if app.waiting:
+                        break
+                    await pilot.pause(0.05)
+                entry.value = text
+                await pilot.press("enter")
+                await pilot.pause(0.1)
+
+            for _ in range(100):
+                if app.waiting:
+                    break
+                await pilot.pause(0.05)
+            self.assertEqual((app.mode, entry.border_title), ("do", "do"))
+            await pilot.press("ctrl+t")
+            self.assertEqual((app.mode, entry.border_title), ("say", "say"))
+            self.assertTrue(entry.has_class("say"))
+            self.assertIn("ctrl+t do", app.query_one("#keys").content.plain)                   # the footer says how back
+            app.ctx.update(npcs=["a guild clerk"])
+            app._update_suggestions("ta")
+            self.assertEqual(app.sugg, [])                                                      # speaking: no "talk to..." offers
+            app._update_suggestions("/st")
+            self.assertIn("/stats", [s for s, _ in app.sugg])                                   # commands still complete
+            await send("Where is the guild?")
+            await send("/stats")                                                                # commands are never spoken
+            await pilot.press("ctrl+t")
+            await send("look around")
+        self.assertEqual(got, ['say "Where is the guild?"', "/stats", "look around"])
 
     async def test_quit_unblocks_a_waiting_game(self):
         done = []

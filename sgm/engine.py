@@ -28,6 +28,9 @@ SLOTS = world.SLOTS
 SKILL_KINDS = ("attack", "check", "search", "other", "insight")    # actions where naming a skill means using it
 GENERAL = {"here", "place", "area", "surroundings", "around", "situation", "everything", "room"}
 ADVISOR_TEXT = re.compile(r"《[^》]*》|^⟐.*$", re.M)     # the advisor's words: written by the engine, never imitated
+# Everything the engine wrote into a saved narration (the advisor, people's thoughts, your own spoken line).
+# Kept out of the narrator's style reference: it copies what it sees there.
+ENGINE_WRITTEN = re.compile(r'《[^》]*》|^⟐.*$|^\(.+? thinks?: .*\)\s*$|^You say, ".*"\s*$', re.M)
 KINDS = list(TIME_COST) + ["unclear"]
 # Kinds where one bare word can be the whole action ("north", "rest", "defend"). Any other kind needs a verb.
 STANDALONE = ("travel", "look", "search", "rest", "defend", "quest", "evolve", "insight", "unclear")
@@ -94,7 +97,7 @@ RULES:
 - Characters may speak only about facts in CARDS or SCENE. They never offer quests, items, rewards or training unless the engine result says so.
 - Never write the player's thoughts, decisions, feelings or extra actions. End on the moment right after the attempt.
 - Address the player character as "you". Never call them by name in the narration (other characters may say it aloud).
-- Spoken words go in double quotes. If the PLAYER ATTEMPT has words in quotes, the player character says exactly those words; never invent other lines for the player.
+- Spoken words go in double quotes. Never write words for the player character: the game writes what they say (PLAYER SAID).
 - People present speak and act the way their CARDS describe them (personality, manner of speech, loyalties).
 - People treat the player the way PEOPLE HERE says they feel. Someone who has never met the player does not know them."""
 
@@ -986,22 +989,36 @@ def resolve(save, state, action, rng, meta):
             R.lines.append(f"[USE] {name} uses the {it['name']}. It has no special mechanical effect.")
     elif kind == "talk":
         npc, shop = tracker.find(sc["npcs"], target_q), scene.shop_here(sc)
+        trader = bool(shop) and (tracker.name_match(target_q, shop["name"]) or scene.has_trade(meta, target_q, ""))
+        if target_q.lower() == "none" and not npc:      # words said to no one by name (Say mode): the engine picks who hears
+            last = sc.get("talking_to") or ""
+            npc = tracker.find_exact(sc["npcs"], last) if last else None
+            trader = bool(shop) and last == f"the trader at {shop['name']}"
+            if not npc and not trader:
+                if len(sc["npcs"]) > 1:
+                    return refuse("Say it to whom? Here: " + ", ".join(n["name"] for n in sc["npcs"])
+                                  + ". Start with their name, for example: Gobta, where is the guild?")
+                npc = sc["npcs"][0] if sc["npcs"] else None
         if npc:
             who = npc["name"]
-        elif shop and (tracker.name_match(target_q, shop["name"]) or scene.has_trade(meta, target_q, "")):
-            # "ask the vendor" at a market stall: someone is working it
+        elif trader:                                    # "ask the vendor" at a market stall: someone is working it
             who = shop["name"] if any(n["name"] == shop["name"] for n in sc["npcs"]) else f"the trader at {shop['name']}"
+        elif target_q.lower() == "none":
+            who = None                                  # nobody is here: the words are said aloud to no one
         else:
             return refuse(f"There is no '{target_q}' here to talk to.")
-        R.lines.append(f"[TALK] {name} speaks with {who}.")
-        thinker = who
-        if shop and who in (shop["name"], f"the trader at {shop['name']}"):    # binding, so they cannot deny their own stock
-            R.lines.append(f"[TRADE] {who} sells exactly: "
-                           + ", ".join(f"{w['name']} ({w['price']} coins)" for w in shop["wares"]) + ". Nothing else.")
-        R.facts.append(f"{name} spoke with {who}.")
-        tracker.remember(state, who, state["location"], 1, "you talked with them", cap=1)
-        pl, done = tracker.progress(state, "talk", who)
-        finish_quests(state, pl, done, R, meta)
+        if who is None:
+            R.lines.append(f"[TALK] {name} speaks aloud. No one is here to answer.")
+        else:
+            R.lines.append(f"[TALK] {name} speaks with {who}.")
+            thinker, sc["talking_to"] = who, who
+            if shop and who in (shop["name"], f"the trader at {shop['name']}"):    # binding, so they cannot deny their own stock
+                R.lines.append(f"[TRADE] {who} sells exactly: "
+                               + ", ".join(f"{w['name']} ({w['price']} coins)" for w in shop["wares"]) + ". Nothing else.")
+            R.facts.append(f"{name} spoke with {who}.")
+            tracker.remember(state, who, state["location"], 1, "you talked with them", cap=1)
+            pl, done = tracker.progress(state, "talk", who)
+            finish_quests(state, pl, done, R, meta)
     elif kind == "help":
         npc = tracker.find(sc["npcs"], target_q)
         if not npc:
@@ -1345,10 +1362,20 @@ def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
         "RECENT FACTS (authoritative, written by the game):\n" + tracker.facts_text(state, config.JOURNAL_FACTS),
         "CARDS (background lore only; people named here are NOT present unless SCENE lists them):\n" + (cards or "(none)"),
     ]
+    essentials, note = (save.get_kv("essentials") or "").strip(), (save.get_kv("note") or "").strip()
+    if essentials:                                   # the player's own lore: known, like a card, never presence
+        sections.insert(-1, "PLOT ESSENTIALS (background the player wrote: lore, not presence; people named here are "
+                            "NOT here unless SCENE lists them):\n" + essentials)
     facts = "\n\n".join(sections)
     style = ("STYLE REFERENCE ONLY (do not continue events from it; the facts above are what happened):\n"
-             + "\n".join(ADVISOR_TEXT.sub("", t["narration"]).strip() for t in recent)) if recent else ""
-    user = (facts + "\n\n" + style + f"\n\nPLAYER ATTEMPT: {user_input}\n\nENGINE RESULT (binding):\n"
+             + "\n".join(ENGINE_WRITTEN.sub("", t["narration"]).strip() for t in recent)) if recent else ""
+    said = player_said(user_input)
+    user = (facts + "\n\n" + style
+            + (f"\n\nAUTHOR'S NOTE (how the player wants the story told: style only, never a fact; it changes nothing "
+               f"that happens): {note}" if note else "")
+            + f"\n\nPLAYER ATTEMPT: {user_input}"
+            + (f"\n\nPLAYER SAID (the game has already written this line; do not repeat it): {said}" if said else "")
+            + "\n\nENGINE RESULT (binding):\n"
             + ("\n".join(lines) or "(no mechanical event)") + "\n\nNarrate only this result, in the allowed style."
             + (" This is the opening: describe the starting surroundings using only the SCENE facts, then narrate the ENGINE RESULT."
                if user_input == OPENING else ""))
@@ -1387,6 +1414,25 @@ def npc_thought(save, state, meta, text, story, pins, thinker):
         if audit.check(thought, "", known | audit.known_words(gist), vocab | audit.known_words(gist), absent):
             return ""
     return f"({who[0].upper() + who[1:]} thinks: {thought})"
+
+
+SAID = re.compile(r'"([^"]+)"|“([^”]+)”')
+
+
+def player_said(text):
+    """The player's own spoken words (the quoted parts of what they typed) as the line the engine writes into
+    the story: You say, "Where is the guild?" Empty when nothing is quoted. The narrator never writes it."""
+    parts = [p.strip().rstrip(",;:").strip() for m in SAID.findall(text or "") for p in m if p]
+    parts = [p if p.endswith((".", "!", "?", "…")) else p + "." for p in parts if p.strip(".")]
+    return f'You say, "{" ".join(parts)}"' if parts else ""
+
+
+def speech(text):
+    """What Say mode sends: the text as words said aloud (say "..."), unless it already is that."""
+    t = text.strip()
+    if not t or re.match(r'say\s+["“]', t, re.I):
+        return t
+    return 'say "' + t.strip('"“”').replace('"', "'") + '"'
 
 
 def plain_narration(state, lines):
@@ -1435,6 +1481,9 @@ def run_turn(save, text, R, state, rec=None):
     t0 = time.time()
     speech = advisor_speech(R.lines, meta)
     story = [l for l in R.lines if not l.startswith(("[INSIGHT]", "[THOUGHT]"))]   # those are written separately
+    said = player_said(text) if story else ""          # your own words: written by the engine, exactly as typed
+    if said:
+        ui.out(said + "\n\n")
     try:
         if speech and not story:              # only the advisor spoke: nothing happened out there to narrate
             narration = ""
@@ -1461,6 +1510,7 @@ def run_turn(save, text, R, state, rec=None):
     except httpx.HTTPError as e:
         print(f"\n[model error: {e}. Turn not saved]")
         return False
+    narration = (said + "\n\n" + narration).strip() if said else narration
     try:
         thought = npc_thought(save, state, meta, text, story, R.pins, R.thinker) if R.thinker else ""
     except (httpx.HTTPError, KeyboardInterrupt):

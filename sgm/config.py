@@ -80,6 +80,8 @@ NARRATOR_OPTIONS = {
 AUDIT = os.environ.get("SGM_AUDIT", "rules")
 AUDIT_RETRIES = 2          # rewrites allowed before deleting bad sentences or falling back to plain text
 MAX_ACTIVE_QUESTS = 3
+NOTE_CHARS = 300           # the Author's Note (/note): read by the narrator every turn, so kept short
+ESSENTIALS_CHARS = 1500    # Plot Essentials (/essentials): about 350 tokens of the context, every turn
 
 # Debug log: one JSON line per turn, for tuning the narrator with real playtests.
 DEBUG = os.environ.get("SGM_DEBUG", "0") == "1"

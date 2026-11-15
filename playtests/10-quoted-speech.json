@@ -1,6 +1,6 @@
 {
   "title": "Saying something in quotes to someone who is here",
-  "why": "Like Say in AI Dungeon: the player's quoted words are kept exactly as written, and the person answers in character.",
+  "why": "Like Say in AI Dungeon: the player's quoted words are written into the story by the engine, exactly as typed, and the person answers in character. Speaking without a name goes on with whoever you were talking to.",
   "quick": true,
   "character": {
     "name": "Vine",
@@ -81,6 +81,24 @@
         "narration_has": [
           "Thank you"
         ]
+      }
+    },
+    {
+      "input": "say \"Is the north road safe?\"",
+      "mock": {
+        "kind": "talk",
+        "target": "none"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "talk",
+        "engine_has": [
+          "[TALK] Vine speaks with a guild clerk."
+        ],
+        "narration_has": [
+          "Is the north road safe?"
+        ],
+        "minutes": 10
       }
     }
   ]

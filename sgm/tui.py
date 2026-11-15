@@ -80,7 +80,8 @@ DICE = re.compile(r"d20\((\d+)\)")
 SYSTEM_PREFIXES = ("[audit]", "[interrupted", "[model error", "[debug", "[researched", "[could not", "[settings]")
 SPEECH = re.compile(r"《[^》]*》?|“[^”]*”?|\"[^\"]*\"?")
 MAIN_PROMPTS = (">", "> ")
-ARG_COMMANDS = {"/card", "/research", "/abandon", "/cards"}
+ARG_COMMANDS = {"/card", "/research", "/abandon", "/cards", "/say", "/do"}
+MODES = {"do": "What do you do?", "say": "What do you say?"}     # ctrl+t switches; Say speaks what you type
 
 
 def story_text(line):
@@ -266,6 +267,7 @@ class SGMApp(App):
         Binding("pageup", "page_up", show=False),
         Binding("pagedown", "page_down", show=False),
         Binding("f2", "settings", show=False, priority=True),
+        Binding("ctrl+t", "toggle_mode", show=False, priority=True),
     ]
     # The $sgm-... colors are the roles in theme.py (get_css_variables below), so they follow the theme.
     CSS = """
@@ -291,8 +293,10 @@ class SGMApp(App):
     #menu { display: none; height: auto; border: round $sgm-accent; border-title-color: $sgm-accent; border-title-style: bold;
             border-subtitle-color: $sgm-dim; padding: 0 1; margin: 0 1; }
     #activity { height: 1; padding: 0 2; }
-    #entry { border: round $sgm-border; background: transparent; padding: 0 1; height: 3; width: 100%; }
+    #entry { border: round $sgm-border; background: transparent; padding: 0 1; height: 3; width: 100%;
+             border-title-color: $sgm-dim; }
     #entry:focus { border: round $sgm-accent; }
+    #entry.say { border-title-color: $sgm-accent; border-title-style: bold; }
     #settings { display: none; height: auto; border: round $sgm-accent; padding: 0 1; margin: 0 1; }
     #settings .srow { height: auto; width: 100%; }
     #settings .slabel { width: 18; padding: 1 0 0 0; color: $sgm-dim; }
@@ -342,6 +346,7 @@ class SGMApp(App):
         self._opts = []                    # menu lines printed since the last prompt ("0) Goblin")
         self._last_sys = ""                # the last plain line shown: a menu's title
         self.menu = None                   # {"title", "opts": [(key, label, desc)], "sel"} while a menu is open
+        self.mode = "do"                   # "say": what you type at the story prompt is spoken (ctrl+t)
 
     # ------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
@@ -371,6 +376,7 @@ class SGMApp(App):
     def on_mount(self):
         self._use_terminal_colors()
         self._draw_header()
+        self._show_mode()
         self.query_one("#log").anchor()
         self.query_one("#entry").focus()
         self.set_interval(0.1, self._tick)
@@ -855,8 +861,8 @@ class SGMApp(App):
         return [] if len(hits) == 1 and hits[0][0] == v else hits[:8]
 
     def _update_suggestions(self, value):
-        if not self.waiting or self.prompt_text not in MAIN_PROMPTS:
-            self.sugg = []
+        if not self.waiting or self.prompt_text not in MAIN_PROMPTS or (self.mode == "say" and not value.startswith("/")):
+            self.sugg = []                   # in Say mode you are speaking: only commands are offered
         else:
             self.sugg = self.suggestions_for(value)
         self.sel, self.sel_explicit = 0, False
@@ -971,6 +977,9 @@ class SGMApp(App):
         if text.strip():
             self.history.append(text)
         self.hist_i = len(self.history)
+        if self.mode == "say" and self.prompt_text in MAIN_PROMPTS and not menu and not text.strip().startswith("/"):
+            from .engine import speech
+            text = speech(text)                       # Say mode: what you typed is said aloud, word for word
         self.transcript.append("> " + text)
         if self.prompt_text and self.prompt_text not in MAIN_PROMPTS and not menu:   # a menu's title is already shown
             self._enqueue(Static(Text(self.prompt_text), classes="sys gap"))
@@ -1026,7 +1035,7 @@ class SGMApp(App):
             self.activity_text = t.plain
             act.update(t)
         elif self.waiting and self.prompt_text:
-            label = "What do you do?" if self.prompt_text in MAIN_PROMPTS else self.prompt_text
+            label = MODES[self.mode] if self.prompt_text in MAIN_PROMPTS else self.prompt_text
             act.update(Text(label, style=DIM))
         else:
             act.update("")
@@ -1053,7 +1062,8 @@ class SGMApp(App):
         elif self._scrolled_up():
             k = "▼ esc jump to the latest · pgup/pgdn scroll"
         else:
-            k = "/ commands · tab complete · ↑↓ history · pgup/pgdn scroll · ctrl+q quit"
+            k = (f"ctrl+t {'do' if self.mode == 'say' else 'say'} · / commands · tab complete · ↑↓ history · "
+                 "pgup/pgdn scroll · ctrl+q quit")
         keys.update(Text(k))
         model = config.MODEL.split("/")[-1]
         meta.update(Text(f"{model} · {config.NUM_CTX // 1024}k ctx" + (f" · {self.last_perf}" if self.last_perf else "")))
@@ -1070,6 +1080,20 @@ class SGMApp(App):
         else:
             self._log().scroll_end(animate=False)
             self._log().anchor()
+
+    def action_toggle_mode(self):
+        """Do or Say, like AI Dungeon. In Say mode what you type at the story prompt is spoken, word for word."""
+        if self._settings_open():
+            return
+        self.mode = "say" if self.mode == "do" else "do"
+        self._show_mode()
+        self._update_suggestions(self.query_one("#entry", Input).value)
+
+    def _show_mode(self):
+        entry = self.query_one("#entry", Input)
+        entry.border_title = self.mode
+        entry.set_class(self.mode == "say", "say")
+        self._update_footer()
 
     def action_quit_app(self):
         self.answers.put(None)

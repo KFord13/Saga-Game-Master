@@ -16,7 +16,9 @@ numbers below are the new plan's numbers.
 - [ ] Phase 4: measure models on this laptop (up to 2 downloads approved)
 - [ ] Phase 5: the living world
 - [ ] Phase 6: skills that cost something, signature skills, effects and injuries
-- [ ] Phase 7: AI Dungeon parity and world-building tools
+- [ ] Phase 7: AI Dungeon parity and world-building tools. Done in 0.11.0: Do/Say modes, Author's Note,
+      Plot Essentials, /notes, /export. Left: the story card editor in the app (browse, search, edit,
+      create; save to the pack with a backup, or to this save only; warn about everyday keywords).
 - [ ] Phase 8: look and feel 2.0
 - [ ] Phase 9: accuracy pass on the Tensura cards
 - [ ] Phase 10 (optional, ask first): smarter card recall
@@ -30,8 +32,9 @@ numbers below are the new plan's numbers.
   retried (17 s each). Now 1.8 s, no failed reads.
 - FIXED (0.10.0): bare nouns ("sword", "potion", "guild", "serpent") were read as take, use, check or talk.
   An engine rule now makes any fragment "not understood". Gold set: 87% -> 100% (62 of 64 on the original labels).
-- The narrator ignores the player's quoted words: both quoted lines in scenario 10 were left out (and the
-  clerk invented a past: "you asked about registering earlier").
+- FIXED (0.11.0): the narrator ignored the player's quoted words; the engine writes them now. Still open
+  (Phase 3): people invent small facts while talking ("you asked about registering earlier", "there is a
+  small orientation fee"), and the narrator sometimes writes a thought line itself ("He thinks: ...").
 - Header leaks: openings sometimes start with "SCENE NOTES:" or "SCENE - Kingdom of Blumund." (Phase 3).
 - Possible inventions (rough count, Phase 3 labels them): 28 sentences in 17 of 37 narrations, mostly
   crowds and townsfolk in busy places ("merchants set up their stalls", "townsfolk coming to draw water").

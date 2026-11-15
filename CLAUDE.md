@@ -17,7 +17,15 @@ result the engine already decided. It never decides what exists or what happened
   refused in resolve() BEFORE the narrator is asked anything. read_action() corrects the director in code:
   a question to an advisor skill is insight; a fragment (every word part of a name here) is unclear unless
   its kind is STANDALONE; "other" with nothing named and a question is unclear. ACTION_SCHEMA has no
-  free-text field on purpose (the director wrote stories into one: slow, and reads ran out of tokens). Loot, EP growth (award_xp), the world moving
+  free-text field on purpose (the director wrote stories into one: slow, and reads ran out of tokens).
+  The player's quoted words are engine-written (player_said: You say, "..."), printed before the narration
+  and saved with it; the narrator gets them as PLAYER SAID. Talk with no target goes to scene["talking_to"],
+  else the only person here, else "say it to whom?" (refused), or aloud when nobody is here. The narrator's
+  style reference strips everything engine-written (ENGINE_WRITTEN), or it copies it.
+- Per-save texts live in the save's kv table, outside the turns (db.Save.set_kv), so /undo keeps them:
+  "note" (Author's Note: in the user message as style, its words NOT known to the audit), "essentials"
+  (Plot Essentials: a section before CARDS, known like lore), "notes" (the player's notebook: never in any
+  prompt). main.text_setting / notes_command / export_story implement the commands. Loot, EP growth (award_xp), the world moving
   on (absence_events + new_scene), and the debug record all live here. Advisor skills (world.json
   `advisor_skills`): their words are written by the engine (advisor_speech), never by the narrator.
   NPC thoughts: the engine picks the thinker (Result.thinker); npc_thought words it in a small separate
@@ -58,6 +66,7 @@ result the engine already decided. It never decides what exists or what happened
   status-bar call. No hex colors here: every color is a role (ACCENT, DIM, GREEN...) that set_palette()
   rebinds, CSS uses them as $sgm-accent etc., and widgets built with themed(make) are redrawn when the
   theme changes. Textual's theme must be ansi-dark / ansi-light so the terminal's own background shows.
+  Do/Say mode (ctrl+t, self.mode): Say wraps text typed at the story prompt with engine.speech().
 - theme.py: the color roles. Reads the active Omarchy theme's colors.toml (config.THEME_FILE), builds the
   roles with a readability check, falls back to CLASSIC. The app polls the file every 2 seconds.
 - The version lives only in pyproject.toml; config.VERSION reads it.

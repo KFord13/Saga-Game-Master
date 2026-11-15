@@ -66,6 +66,15 @@ class Save:
         row = self.db.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
         return row[0] if row else None
 
+    def set_kv(self, key, value):
+        """Keep one value for this save, outside the turns, so /undo and /retry leave it alone (the Author's
+        Note, Plot Essentials, your notebook). None removes it."""
+        with self.db:
+            if value is None:
+                self.db.execute("DELETE FROM kv WHERE key=?", (key,))
+            else:
+                self.db.execute("INSERT OR REPLACE INTO kv VALUES (?, ?)", (key, value))
+
     def meta(self):
         return json.loads(self.get_kv("meta"))
 
@@ -109,6 +118,11 @@ class Save:
             self.db.execute("DELETE FROM ledger WHERE turn_id=?", (row["id"],))
             self.db.execute("DELETE FROM turns WHERE id=?", (row["id"],))
         return row["player_input"]
+
+    def turns(self):
+        """Every turn, oldest first: what was typed, the engine lines, the narration and the state after it."""
+        return [dict(r) for r in self.db.execute(
+            "SELECT player_input, engine_text, narration, state_after FROM turns ORDER BY id")]
 
     def recent(self, n):
         rows = self.db.execute(
