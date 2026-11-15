@@ -7,6 +7,7 @@ import re
 from collections import Counter
 
 from . import config
+from .scene import trim_sentence
 
 
 KIND_ORDER = ["character", "race", "location", "evolution", "skill", "faction", "class", "age", "rule", "lore"]
@@ -71,13 +72,14 @@ class CardIndex:
 
         def add(c, limit=None):
             nonlocal used
-            text = c["text"] if not limit else c["text"][:limit]
+            text = c["text"] if not limit else trim_sentence(c["text"], limit)
             entry = f"{c['name']} ({c['kind']}): {text}"
             if used + len(entry) > config.CARD_CHAR_BUDGET:
-                return
+                return False
             entries.append(entry)
             used += len(entry)
             seen.add(c["id"])
+            return True
 
         for c in self.cards:
             if c.get("always"):
@@ -95,8 +97,8 @@ class CardIndex:
                 scored.append((s, c))
         ranked = [c for _, c in sorted(scored, key=lambda x: -x[0])]
         for c in ranked:
-            if c["id"] not in seen:
-                add(c)
+            if c["id"] not in seen and not add(c):
+                add(c, config.GIST_CHAR_LIMIT)     # no room for all of it: its opening still says who or what it is
         for c in ranked:  # ability cards attached to a character, lowest priority
             for comp in self.companions.get(c["id"], []):
                 if comp["id"] not in seen:

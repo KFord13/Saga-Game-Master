@@ -6,6 +6,11 @@
   },
   "canon_cutoff": "latest canon (all published events); edit this to the story point your world starts at",
   "start_hour": 8,
+  "opening": {
+    "prologue": "As your consciousness faded in the real world, you were pulled into a vortex of swirling colors and ethereal energy, and found yourself in a vast, otherworldly landscape. Before you stood the World Voice, a mysterious entity beyond space and time, welcoming you to Tensura. To enter fully, you had to answer a series of questions, each answer shaping your destiny and your new existence.",
+    "awakening": "With each response, a strange sense of clarity washed over you, as if the very fabric of your being was weaving itself into Tensura. Then, as the final question was asked, everything went dark.\n\nAs your consciousness flickered back to life, the air was heavy with anticipation. You had awoken to a new life.\n\n{intro}\n\nYou have arrived in this world as a newcomer, with the goal of increasing your Existence Value.",
+    "greeter": true
+  },
   "power": {
     "mode": "log",
     "unit": "EP",
@@ -66,7 +71,8 @@
     "Existence Value (EP) measures overall power. Never state or change the player's EP unless the ENGINE RESULT says so.",
     "Quests, items and new arrivals come only from the engine. If the ENGINE RESULT does not mention one, it does not exist.",
     "Changes since the last visit are real and must be shown in the scene.",
-    "Never write words for the player's advisor skill (such as Raphael). The game shows its words to the player itself."
+    "Never write words for the player's advisor skill (such as Raphael). The game shows its words to the player itself.",
+    "Naming, evolutions and awakenings happen only when the ENGINE RESULT says so. A name given or received, an evolution or a Harvest Festival is never invented by the narrator."
   ],
   "chargen": [
     {
@@ -151,6 +157,71 @@
       {
         "name": "signet ring",
         "desc": "a ring bearing a family crest"
+      }
+    ],
+    "gifted": [
+      {
+        "skill": [
+          "Wayfinder",
+          "Transmuter",
+          "Stormcaller",
+          "Mirror Soul",
+          "Unbreakable Mind",
+          "Beast Tongue",
+          "Shadow Step",
+          "Fortune's Thread",
+          "Truthsense",
+          "Ember Heart",
+          "Frost Bloom",
+          "Thousand Faces",
+          "Spirit Lantern",
+          "Steel Skin",
+          "Perfect Echo",
+          "Verdant Hand",
+          "Weightshift",
+          "Danger Pulse",
+          "Appraiser's Eye",
+          "Archivist",
+          "Lightning Veins",
+          "Hearthkeeper",
+          "Starsight",
+          "Kindred Link"
+        ]
+      }
+    ],
+    "main character": [
+      {
+        "skill": "Predator"
+      }
+    ],
+    "demon lord seed": [
+      {
+        "power": 150000
+      }
+    ],
+    "hero egg": [
+      {
+        "power": 777777
+      }
+    ],
+    "none": [
+      {
+        "growth": 1.1
+      }
+    ],
+    "teenager": [
+      {
+        "growth": 1.15
+      }
+    ],
+    "young adult (18-25)": [
+      {
+        "growth": 1.1
+      }
+    ],
+    "prime adult": [
+      {
+        "growth": 1.05
       }
     ]
   },
@@ -288,8 +359,11 @@
     },
     {
       "name": "travel rations",
-      "desc": "dried meat and hard bread",
-      "price": 4
+      "desc": "dried meat and hard bread (restores 3 HP)",
+      "price": 4,
+      "effect": {
+        "heal": 3
+      }
     },
     {
       "name": "rope",
@@ -304,12 +378,26 @@
     {
       "name": "dagger",
       "desc": "a slim dagger",
-      "price": 25
+      "price": 25,
+      "attack": 1
     },
     {
       "name": "iron sword",
       "desc": "a plain, serviceable sword",
-      "price": 60
+      "price": 60,
+      "attack": 2
+    },
+    {
+      "name": "leather armor",
+      "desc": "a stiff leather jerkin",
+      "price": 40,
+      "defense": 1
+    },
+    {
+      "name": "chain shirt",
+      "desc": "a shirt of iron rings",
+      "price": 110,
+      "defense": 2
     },
     {
       "name": "monster hide",
@@ -331,22 +419,174 @@
     "Goblin": [
       {
         "to": "Hobgoblin",
+        "requires_named": true,
+        "requires_gender": [
+          "male",
+          "nonbinary"
+        ],
+        "power_mult": 3.0,
+        "skill": "Thought Communication"
+      },
+      {
+        "to": "Goblina",
+        "requires_named": true,
+        "requires_gender": [
+          "female",
+          "nonbinary"
+        ],
+        "power_mult": 3.0,
+        "skill": "Thought Communication"
+      },
+      {
+        "to": "Hobgoblin",
         "min_power": 2500,
         "requires_item": "magic stone",
+        "requires_gender": [
+          "male",
+          "nonbinary"
+        ],
         "power_mult": 2.0,
         "skill": "Thought Communication"
+      },
+      {
+        "to": "Goblina",
+        "min_power": 2500,
+        "requires_item": "magic stone",
+        "requires_gender": [
+          "female",
+          "nonbinary"
+        ],
+        "power_mult": 2.0,
+        "skill": "Thought Communication"
+      }
+    ],
+    "Hobgoblin": [
+      {
+        "to": "Death Oni",
+        "min_power": 20000,
+        "requires_feats": 2,
+        "power_mult": 2.0,
+        "skill": "Ultraspeed Regeneration"
+      }
+    ],
+    "Goblina": [
+      {
+        "to": "Death Oni",
+        "min_power": 20000,
+        "requires_feats": 2,
+        "power_mult": 2.0,
+        "skill": "Ultraspeed Regeneration"
+      }
+    ],
+    "Death Oni": [
+      {
+        "to": "Wicked Oni",
+        "min_power": 300000,
+        "requires_feats": 4,
+        "power_mult": 2.0,
+        "skill": "Ogre Berserker"
+      }
+    ],
+    "Wicked Oni": [
+      {
+        "to": "Divine Fighter",
+        "min_power": 1500000,
+        "requires_feats": 6,
+        "power_mult": 1.5,
+        "power_add": 2000000,
+        "skill": "Infinite Regeneration"
+      }
+    ],
+    "Ogre": [
+      {
+        "to": "Kijin",
+        "requires_named": true,
+        "min_power": 5000,
+        "power_mult": 3.0,
+        "skill": "Magic Sense"
+      },
+      {
+        "to": "Kijin",
+        "min_power": 10000,
+        "requires_quest": 2,
+        "power_mult": 2.0,
+        "skill": "Magic Sense"
+      }
+    ],
+    "Kijin": [
+      {
+        "to": "Wicked Oni",
+        "min_power": 300000,
+        "requires_feats": 3,
+        "power_mult": 2.0,
+        "skill": "Ogre Berserker"
+      },
+      {
+        "to": "Mystic Oni",
+        "min_power": 300000,
+        "requires_quest": 4,
+        "power_mult": 2.0,
+        "skill": "Nature Manipulation"
+      }
+    ],
+    "Mystic Oni": [
+      {
+        "to": "Divine Oni",
+        "min_power": 1500000,
+        "requires_quest": 6,
+        "power_mult": 1.5,
+        "power_add": 2000000,
+        "skill": "Spiritual Body"
       }
     ],
     "Slime": [
       {
         "to": "Demon Slime",
-        "min_power": 10000,
-        "requires_item": "magic stone",
+        "requires_class": "True Demon Lord",
+        "power_mult": 1.0,
+        "skill": "Universal Shapeshift"
+      }
+    ],
+    "Lizardman": [
+      {
+        "to": "Dragonewt",
+        "requires_named": true,
         "power_mult": 3.0,
-        "skill": "Magic Sense"
+        "skill": "Dragon Body"
+      },
+      {
+        "to": "Dragonewt",
+        "min_power": 7000,
+        "requires_item": "magic stone",
+        "power_mult": 2.5,
+        "skill": "Dragon Body"
+      }
+    ],
+    "Dragonewt": [
+      {
+        "to": "True Dragonewt",
+        "min_power": 400000,
+        "requires_feats": 3,
+        "power_mult": 2.0,
+        "skill": "Dragon Skin"
+      }
+    ],
+    "True Dragonewt": [
+      {
+        "to": "Divine Dragon",
+        "min_power": 1500000,
+        "requires_feats": 6,
+        "power_mult": 1.5,
+        "power_add": 2000000
       }
     ],
     "Orc": [
+      {
+        "to": "High Orc",
+        "requires_named": true,
+        "power_mult": 2.5,
+        "skill": "Self-Regeneration"
+      },
       {
         "to": "High Orc",
         "min_power": 7000,
@@ -355,31 +595,31 @@
         "skill": "Self-Regeneration"
       }
     ],
-    "Lizardman": [
+    "High Orc": [
       {
-        "to": "Dragonewt",
-        "min_power": 7000,
-        "requires_item": "magic stone",
-        "power_mult": 2.5,
-        "skill": "Dragon Wings"
-      }
-    ],
-    "Ogre": [
-      {
-        "to": "Kijin",
-        "min_power": 10000,
-        "requires_quest": 2,
-        "power_mult": 3.0,
-        "skill": "Magic Sense"
-      }
-    ],
-    "Harpy": [
-      {
-        "to": "Harpy Queen",
-        "min_power": 10000,
-        "requires_quest": 2,
+        "to": "Orc Lord",
+        "min_power": 50000,
+        "requires_souls": 100,
         "power_mult": 2.0,
-        "skill": "Wind Manipulation"
+        "skill": "Starved"
+      }
+    ],
+    "Orc Lord": [
+      {
+        "to": "Orc Disaster",
+        "min_power": 400000,
+        "requires_souls": 1000,
+        "power_mult": 2.0,
+        "skill": "Full Body Armorize"
+      }
+    ],
+    "Orc Disaster": [
+      {
+        "to": "Divine Boar",
+        "min_power": 1500000,
+        "requires_souls": 5000,
+        "power_mult": 1.5,
+        "power_add": 2000000
       }
     ],
     "Human": [
@@ -388,15 +628,7 @@
         "min_power": 20000,
         "requires_quest": 3,
         "power_mult": 2.0,
-        "skill": "Thought Acceleration"
-      }
-    ],
-    "High Elf": [
-      {
-        "to": "Sage",
-        "min_power": 20000,
-        "requires_quest": 3,
-        "power_mult": 2.0,
+        "power_add": 100000,
         "skill": "Thought Acceleration"
       }
     ],
@@ -406,7 +638,38 @@
         "min_power": 13000,
         "requires_quest": 3,
         "power_mult": 2.0,
+        "power_add": 100000,
         "skill": "Thought Acceleration"
+      }
+    ],
+    "High Elf": [
+      {
+        "to": "Sage",
+        "min_power": 20000,
+        "requires_quest": 3,
+        "power_mult": 2.0,
+        "power_add": 100000,
+        "skill": "Thought Acceleration"
+      }
+    ],
+    "Sage": [
+      {
+        "to": "Saint",
+        "min_power": 400000,
+        "requires_quest": 6,
+        "requires_feats": 3,
+        "power_mult": 1.5,
+        "power_add": 1000000,
+        "skill": "Spiritual Body"
+      }
+    ],
+    "Saint": [
+      {
+        "to": "Divine Human",
+        "min_power": 2000000,
+        "requires_feats": 8,
+        "power_mult": 1.5,
+        "power_add": 2000000
       }
     ],
     "Vampire": [
@@ -419,22 +682,24 @@
         "skill": "Sunlight Resistance"
       }
     ],
+    "Overcomer": [
+      {
+        "to": "High Blood",
+        "min_power": 1500000,
+        "requires_souls": 3000,
+        "power_mult": 1.5,
+        "power_add": 2000000,
+        "skill": "Life Drain"
+      }
+    ],
     "Lycanthrope": [
       {
         "to": "Divine Beast",
-        "min_power": 100000,
-        "requires_quest": 3,
-        "power_mult": 3.0,
-        "skill": "Beastification"
-      }
-    ],
-    "Demon": [
-      {
-        "to": "Greater Daemon",
-        "min_power": 45000,
-        "requires_quest": 2,
+        "min_power": 800000,
+        "requires_feats": 5,
         "power_mult": 2.0,
-        "skill": "Spiritual Body"
+        "power_add": 2000000,
+        "skill": "Beastification"
       }
     ],
     "Insect": [
@@ -446,12 +711,102 @@
         "skill": "Hardened Carapace"
       }
     ],
+    "Insectar": [
+      {
+        "to": "Divine Insect",
+        "min_power": 2000000,
+        "requires_feats": 6,
+        "power_mult": 1.5,
+        "power_add": 2000000
+      }
+    ],
+    "Harpy": [
+      {
+        "to": "Harpy Queen",
+        "min_power": 10000,
+        "requires_quest": 2,
+        "power_mult": 2.0,
+        "skill": "Wind Manipulation"
+      }
+    ],
+    "Harpy Queen": [
+      {
+        "to": "Divine Bird",
+        "min_power": 1500000,
+        "requires_feats": 5,
+        "power_mult": 1.5,
+        "power_add": 2000000
+      }
+    ],
+    "Demon": [
+      {
+        "to": "Greater Demon",
+        "min_power": 45000,
+        "requires_quest": 2,
+        "power_mult": 2.0,
+        "skill": "Spiritual Body"
+      }
+    ],
+    "Greater Demon": [
+      {
+        "to": "Diable Chevalier",
+        "min_power": 100000,
+        "requires_feats": 2,
+        "power_mult": 1.5,
+        "power_add": 100000,
+        "skill": "Material Creation"
+      }
+    ],
+    "Diable Chevalier": [
+      {
+        "to": "Arch Demon",
+        "requires_named": true,
+        "power_mult": 2.0,
+        "power_add": 140000,
+        "skill": "Possession"
+      },
+      {
+        "to": "Arch Demon",
+        "min_power": 400000,
+        "requires_feats": 4,
+        "power_mult": 1.5,
+        "power_add": 140000,
+        "skill": "Possession"
+      }
+    ],
+    "Arch Demon": [
+      {
+        "to": "Demon Peer",
+        "min_power": 800000,
+        "requires_feats": 5,
+        "power_mult": 1.5
+      }
+    ],
+    "Demon Peer": [
+      {
+        "to": "Devil Lord",
+        "requires_named": true,
+        "min_power": 2000000,
+        "power_mult": 1.5,
+        "power_add": 2000000
+      }
+    ],
+    "Primordial Demon": [
+      {
+        "to": "Devil Lord",
+        "requires_named": true,
+        "power_mult": 1.5,
+        "power_add": 2000000,
+        "skill": "Demon Lord's Haki"
+      }
+    ],
     "Angel": [
       {
         "to": "Seraphim",
         "min_power": 100000,
         "requires_quest": 3,
         "power_mult": 3.0,
+        "power_add": 2000000,
         "skill": "Holy Light"
       }
     ],
@@ -461,7 +816,38 @@
         "min_power": 800000,
         "requires_quest": 3,
         "power_mult": 2.0,
-        "skill": "Giant's Strength"
+        "skill": "Magic Nullification"
+      }
+    ],
+    "Greater Giant": [
+      {
+        "to": "True Giant",
+        "min_power": 3000000,
+        "requires_feats": 6,
+        "power_mult": 1.5,
+        "power_add": 2000000
+      }
+    ],
+    "Direwolf": [
+      {
+        "to": "Tempest Wolf",
+        "requires_named": true,
+        "power_mult": 3.0
+      }
+    ],
+    "Tempest Wolf": [
+      {
+        "to": "Star Wolf",
+        "min_power": 100000,
+        "power_mult": 2.0
+      }
+    ],
+    "Star Wolf": [
+      {
+        "to": "Divine Wolf",
+        "min_power": 1500000,
+        "power_mult": 1.5,
+        "power_add": 2000000
       }
     ]
   },
@@ -497,5 +883,57 @@
   "party": {
     "max": 3,
     "min_disposition": 3
+  },
+  "awakenings": [
+    {
+      "to": "True Demon Lord",
+      "sets": "class",
+      "min_power": 200000,
+      "requires_souls": 10000,
+      "race_to_final": true,
+      "power_mult": [
+        4,
+        10
+      ],
+      "skill": "Demon Lord's Haki",
+      "gifts": 2.0
+    },
+    {
+      "to": "True Demon Lord",
+      "sets": "class",
+      "requires_souls": 100000,
+      "race_to_final": true,
+      "power_mult": [
+        4,
+        10
+      ],
+      "skill": "Demon Lord's Haki",
+      "gifts": 2.0
+    },
+    {
+      "to": "True Hero",
+      "sets": "class",
+      "requires_class": "Hero Egg",
+      "min_power": 400000,
+      "requires_feats": 3,
+      "power_mult": [
+        4,
+        10
+      ],
+      "skill": "Hero's Haki"
+    }
+  ],
+  "naming": {
+    "master_ratio": 2.0,
+    "cost_ratio": 0.5,
+    "power_mult": 2.0,
+    "equal_mult": 1.1,
+    "equal_cost_ratio": 0.05,
+    "min_disposition": 2,
+    "sleep_ratio": 0.2,
+    "sleep_minutes": 4320
+  },
+  "souls": {
+    "per_power": 100
   }
 }

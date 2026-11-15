@@ -111,16 +111,32 @@ def settings_command(arg, out=print):
 
 
 def show_stats(state, meta):
-    p = state["player"]
-    print(f"\n{p['name']}, {p['race']}, level {p['level']} (XP {p['xp']}/{100 * p['level']})")
-    print(f"HP {p['hp']}/{p['max_hp']}  AC {p['ac']}  Power {ui.power_text(meta, p)}  (combat tier {p['tier']})"
-          f"  Coins {p.get('coins', 0)}")
-    print("  ".join(f"{s.upper()} {p['stats'][s]} ({dice.mod(p['stats'][s]):+d})" for s in dice.STATS))
+    p = tracker.ensure_state(state)["player"]
+    f = engine.fighter(p, meta)
+    print(f"\n{p['name']}, {ui.kind_text(p)}" + (f" ({p['style']})" if p.get("style") else "")
+          + f", level {p['level']}  ·  XP {p['xp']}/{100 * p['level']} to the next level")
+    print(f"HP {p['hp']}/{p['max_hp']} ({engine.condition(p)})  ·  Armor {f['ac']} (enemies must roll this to hit you)"
+          f"  ·  Power {ui.power_text(meta, p)}  ·  Coins {p.get('coins', 0)}")
+    print("What you are good at (added to your dice rolls):")
+    for s in dice.STATS:
+        v = p["stats"][s]
+        print(f"  {dice.STAT_NAMES[s]:<10} {'█' * (v - 6)}{'░' * (9 - (v - 6))} {dice.mod(v):+d}   {dice.STAT_HELP[s]}")
+    gear = [f"{g[0]} ({'+%d attack' % g[1] if slot == 'weapon' else '+%d armor' % g[1]})"
+            for slot in world.SLOTS for g in [engine.gear(p, meta, slot)] if g]
+    print("Equipped: " + (", ".join(gear) or "nothing (equip a weapon or armor you carry)"))
     o = {k: v for k, v in p.get("origin", {}).items() if v}
     print("Background: " + ", ".join(f"{k} {v}" for k, v in o.items()))
     print("Skills: " + (", ".join(p["techniques"]) or "none yet"))
     party = state.get("party") or []
     print("Party: " + (", ".join(c["name"] for c in party) or "traveling alone"))
+    named = p.get("named")
+    print(f"Souls {p.get('souls', 0):,}  ·  Feats {p.get('feats', 0)} (victories over stronger foes)"
+          + (f"  ·  Named by {named['by']}" + (" as an equal" if named["kind"] == "equal" else "") if named else ""))
+    subs = state.get("subordinates") or []
+    print("Subordinates: " + (", ".join(f"{s['name']} ({s.get('race') or '?'}, at {s['home']})" for s in subs)
+                              or "none (name someone weaker than you to make one)"))
+    for e in engine.open_evolutions(state, meta):
+        print(("  ready: " if engine.qualifies(state, e) else "  ") + engine.needs_text(e, meta))
 
 
 def play(save):
@@ -208,6 +224,15 @@ def play(save):
         engine.take_turn(save, text)
 
 
+def run_save(save):
+    """Play a save, and close its database file when you go back to the slot menu."""
+    if save:
+        try:
+            play(save)
+        finally:
+            save.close()
+
+
 def pick_slot():
     print("\nSAVE SLOTS")
     for n in range(1, config.SLOTS + 1):
@@ -232,18 +257,14 @@ def main():
         if slot is None:
             break
         if db.slot_summary(slot) is None:
-            save = new_game(slot)
-            if save:
-                play(save)
+            run_save(new_game(slot))
             continue
         choice = input("[L]oad, [N]ew game (erases this slot), [D]elete, [B]ack: ").strip().lower()
         if choice == "l":
-            play(db.Save(slot))
+            run_save(db.Save(slot))
         elif choice == "n":
             if input("This erases the slot. Type YES to confirm: ").strip() == "YES":
-                save = new_game(slot)
-                if save:
-                    play(save)
+                run_save(new_game(slot))
         elif choice == "d":
             if input("Type YES to delete this save: ").strip() == "YES":
                 db.delete_slot(slot)

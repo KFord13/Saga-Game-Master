@@ -58,7 +58,7 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
                      "destination": "", "summary": "look"}])
         app = tui.SGMApp()
         async with app.run_test(size=(50, 40)) as pilot:
-            await feed(pilot, app, ["1", "0", "Khalil", "0", "0", "0", "0", "0", "", "", "auto",   # slot, world, character
+            await feed(pilot, app, ["1", "0", "Khalil", "0", "0", "0", "0", "0", "0", "", "", "auto",   # slot, world, character
                                     "look around", "/inventory", "/quit"])
             for _ in range(100):
                 await pilot.pause(0.05)
@@ -297,6 +297,68 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
                 await pilot.pause(0.05)
             self.assertIn("boom", "\n".join(app.transcript))
             self.assertIn("has stopped", "\n".join(app.transcript))
+
+    async def test_numbered_choices_become_an_arrow_key_menu(self):
+        got = []
+
+        def runner():
+            print("\nPick a race.")
+            for i, name in enumerate(["Goblin", "Slime", "Orc"]):
+                print(f"{i}) {name}: a {name.lower()}")
+            print("Enter) skip")
+            got.append(input("Enter the number of your choice: "))
+            print("\nPick a class.")
+            print("0) Mage\n1) Priest")
+            got.append(input("Enter the number of your choice: "))
+            got.append(input("> "))                                   # the main prompt never gets a menu
+
+        async def wait():
+            for _ in range(100):
+                if app.waiting:
+                    return
+                await pilot.pause(0.05)
+
+        app = tui.SGMApp(runner)
+        async with app.run_test(size=(60, 24)) as pilot:
+            await wait()
+            self.assertEqual(app.menu["title"], "Pick a race.")
+            self.assertEqual(app.menu["opts"][1], ("1", "Slime", "a slime"))
+            await pilot.press("down", "enter")                        # arrows choose, Enter picks
+            await pilot.pause(0.2)
+            await wait()
+            self.assertIn("Slime", "\n".join(str(w.render()) for w in app.query(".echo")))   # the choice, by name
+            await pilot.press("1", "enter")                           # typing the number still works
+            await pilot.pause(0.2)
+            await wait()
+            self.assertIsNone(app.menu)
+            await pilot.press("x", "enter")
+            await pilot.pause(0.3)
+        self.assertEqual(got, ["1", "1", "x"])
+        self.assertIn("2) Orc: a orc", "\n".join(app.transcript))                 # still in the transcript
+
+    def test_roll_outcomes_and_odds_stand_out(self):
+        app = tui.SGMApp(lambda: None)
+        t = app._engine_text(["[CHECK] DEX check (medium, DC 15, 50% chance): d20(17) +2 STAT = 19 -> SUCCESS",
+                              "[ATTACK] Vine attacks a wolf (40% to hit): d20(3) = 5 vs AC 12 -> MISS"])
+        styles = {t.plain[s.start:s.end]: str(s.style) for s in t.spans}
+        self.assertEqual(styles["SUCCESS"], f"bold {tui.GREEN}")
+        self.assertEqual(styles["MISS"], f"bold {tui.RED}")
+        self.assertEqual(styles["50% chance"], tui.YELLOW)
+        self.assertEqual(tui.gradient([tui.RED, tui.GREEN], 0), tui.RED)
+        self.assertEqual(tui.gradient([tui.RED, tui.YELLOW, tui.GREEN], 1), tui.GREEN)
+        label = "Narrating…"
+        a, b = tui.glow(label, tui.ACCENT, 2), tui.glow(label, tui.ACCENT, 8)
+        self.assertEqual(a.plain, label)
+        self.assertNotEqual(str(a.spans[2].style), str(b.spans[2].style))              # the shimmer moves
+
+    def test_fighting_and_gear_in_the_suggestions(self):
+        app = self.make_ctx_app()
+        first = lambda v: [s for s, _ in app.suggestions_for(v)]
+        self.assertEqual(first("def"), [])                                             # nothing hostile here
+        app.ctx.update(hostile=True, gear=["iron sword", "leather armor"], equipped=["leather armor"])
+        self.assertEqual(first("def"), ["defend"])
+        self.assertEqual(first("equ"), ["equip the iron sword"])
+        self.assertEqual(first("uneq"), ["unequip the leather armor"])
 
     async def test_quit_unblocks_a_waiting_game(self):
         done = []

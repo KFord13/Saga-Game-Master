@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 
 # Run `ollama list` and put the exact model name here (or export SGM_MODEL).
 MODEL = os.environ.get("SGM_MODEL") or os.environ.get("SAGA_MODEL") or "qwen3:8b"
@@ -28,18 +28,22 @@ WORLDS_DIR = Path(os.environ.get("SGM_WORLDS_DIR", PROJECT_DIR / "worlds"))
 SAVE_DIR = Path(os.environ.get("SGM_SAVE_DIR", Path.home() / ".local/share/sgm/saves"))
 SLOTS = 3
 
-PIN_CHAR_LIMIT = 600                             # cards for the place and people present are trimmed to this
+GIST_CHAR_LIMIT = 200                            # a matched card with no room left goes in as its opening sentence
 
 
 def set_context(n):
     """Set the context size. How much of the story the narrator sees grows with it."""
-    global NUM_CTX, BIG_CONTEXT, RECENT_TURNS, CARD_CHAR_BUDGET, JOURNAL_FACTS, STORY_DIGEST_CHARS
+    global NUM_CTX, BIG_CONTEXT, RECENT_TURNS, CARD_CHAR_BUDGET, PIN_CHAR_LIMIT, JOURNAL_FACTS, STORY_DIGEST_CHARS
     n = int(n)
     if not CTX_RANGE[0] <= n <= CTX_RANGE[1]:
         raise ValueError(f"context must be between {CTX_RANGE[0]} and {CTX_RANGE[1]} tokens")
     NUM_CTX, BIG_CONTEXT = n, n >= 12000
     RECENT_TURNS = 3 if BIG_CONTEXT else 2              # earlier narrations, as a style reference only
-    CARD_CHAR_BUDGET = 8000 if BIG_CONTEXT else 5000    # story cards injected per turn
+    # Story cards get whatever the rest of the prompt (~2,500 tokens on a busy turn) and the reply leave free,
+    # at ~3.5 characters a token: 15,750 characters at 8000, 30,750 at 12288. More would not fit: Ollama
+    # silently cuts the START of a prompt that is too long, and that is where the narrator's rules are.
+    CARD_CHAR_BUDGET = max(1500, int((n - 3500) * 3.5))
+    PIN_CHAR_LIMIT = min(1500, CARD_CHAR_BUDGET // 8)   # the place, the people present, your skills: room for personality
     JOURNAL_FACTS = 20 if BIG_CONTEXT else 10           # recent engine-written facts, in full
     STORY_DIGEST_CHARS = 1600 if BIG_CONTEXT else 800   # older facts, condensed day by day
 

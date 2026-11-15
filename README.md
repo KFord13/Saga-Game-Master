@@ -1,4 +1,4 @@
-# SGM: Saga GameMaster (v0.8)
+# SGM: Saga GameMaster (v0.9)
 
 A local text adventure for anime worlds. Python owns the truth (dice, inventory, quests, the scene,
 the world clock). The model only reads your input and describes what the engine already decided.
@@ -13,7 +13,7 @@ the world clock). The model only reads your input and describes what the engine 
     sgm                 the app            sgm --plain        the plain terminal version
     sgm worlds | wiki ... | import-aid ... | refresh N | migrate OLD_DIR    tools
 
-In the app: type `/` for commands, Tab completes, up/down choose (or recall earlier inputs),
+In the app: numbered choices are menus (arrow keys, Enter), type `/` for commands, Tab completes, up/down choose (or recall earlier inputs),
 Esc closes suggestions / shows the story instantly / jumps back to the latest, PgUp/PgDn scroll,
 F2 (or /settings) changes the model, context and temperature while you play, ctrl+q quits. Hold Shift while dragging to select text (or set SGM_MOUSE=off).
 
@@ -24,6 +24,9 @@ F2 (or /settings) changes the model, context and temperature while you play, ctr
 - Scenes are generated once on arrival and saved. Hidden items stay hidden until a search roll.
 - New arrivals come from dice (encounters) and quests. Loot and coins come from a dice table.
 - Shops, prices, evolutions, companions and how people feel about you are engine rules from world.json.
+- Fights are dice against armor, and every roll shows your chance first. You can attack, `defend`
+  (harder to hit for a moment), drink a potion, `equip` better gear, or run (an Agility roll; fail and
+  you take a hit). Stronger foes are much stronger: each power tier is +5 to hit and x3 damage.
 - While you are away, the world rolls its own events (attacks, fires, festivals). Coming back,
   you see the damage, the mood, and who left.
 - Every narration is checked sentence by sentence; bad sentences are rewritten or deleted.

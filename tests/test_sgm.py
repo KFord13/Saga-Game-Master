@@ -1,4 +1,6 @@
 """Offline tests: no Ollama and no internet needed. Run with:  uv run python -m unittest -v"""
+import contextlib
+import io
 import json
 import os
 import random
@@ -60,11 +62,11 @@ class Mock:
         return self.drafts.pop(0) if self.drafts else "You stand in the damp cave."
 
 
-def make_save(slot=1):
+def make_save(slot=1, location="Wild"):
     meta, cards = world.load_world("tensura")
-    it = iter(["Vine", "0", "0", "0", "0", "0", "", "", "auto"])
+    it = iter(["Vine", "0", "0", "0", "0", "0", "0", "", "", "auto"])     # name, gender, race...
     player, pins, intro = chargen.create_character(meta, cards, input_fn=lambda _p: next(it))
-    state = {"story": meta["title"], "player": player, "location": "Wild",
+    state = {"story": meta["title"], "player": player, "location": location,
              "clock": 480, "dead": [], "foes": {}, "game_over": False, "pins": pins}
     db.delete_slot(slot)
     save = db.Save(slot)
@@ -100,6 +102,72 @@ class PackTests(unittest.TestCase):
         self.assertIn("Rimuru", text)
         self.assertEqual(idx.select("hello there friend", "", ()), "")
 
+    def test_class_bonuses_do_what_their_cards_say(self):
+        meta, cards = world.load_world("tensura")
+        stats = dict(zip(dice.STATS, chargen.STANDARD_ARRAY))
+        make = lambda cls, seed=1: chargen.build_character(meta, "A", "Slime", stats, 3000,
+                                                           {"class": cls, "location": "Wild"}, rng=random.Random(seed))
+        self.assertEqual(make("Main Character")["techniques"], ["Predator"])
+        seed = make("Demon Lord Seed")
+        self.assertEqual(seed["power"], 153000)
+        self.assertEqual(seed["tier"], world.tier_of(meta, 153000))
+        self.assertIn("including 150,000 for being a Demon Lord Seed", chargen.intro_text(meta, seed))
+        self.assertEqual(make("Hero Egg")["power"], 3000 + 777777)
+        pool = meta["starting_kits"]["gifted"][0]["skill"]
+        gifts = {make("Gifted", s)["techniques"][0] for s in range(40)}
+        self.assertTrue(gifts <= set(pool) and len(gifts) > 5)             # random, from the pool, not chosen
+        plain, fast = make("Merchant"), make("None")
+        for p in (plain, fast):
+            engine.award_xp(p, 100, [], meta)                                  # one level up
+        self.assertEqual((plain["power"], fast["power"]), (3600, 3660))        # x1.2, and 10% more for "None"
+
+    def test_evolutions_follow_gender_and_ages_grow_differently(self):
+        meta, _ = world.load_world("tensura")
+        st = lambda g: {"player": {"race": "Goblin", "gender": g, "origin": {}}, "quests": []}
+        race_steps = lambda g: {e["to"] for e in engine.open_evolutions(st(g), meta) if e.get("sets") != "class"}
+        self.assertEqual(race_steps("female"), {"Goblina"})
+        self.assertEqual(race_steps("male"), {"Hobgoblin"})
+        self.assertEqual(race_steps("nonbinary"), {"Hobgoblin", "Goblina"})
+        stats = dict(zip(dice.STATS, chargen.STANDARD_ARRAY))
+        teen = chargen.build_character(meta, "A", "Human", stats, 1000, {"class": "None", "age": "Teenager"})
+        self.assertAlmostEqual(teen["growth"], 1.1 * 1.15)                # class and age multiply
+
+    def test_every_evolution_has_cards_for_what_it_gives(self):
+        meta, cards = world.load_world("tensura")
+        idx = cardmod.CardIndex(cards)
+        for e in [e for v in meta["evolutions"].values() for e in v] + meta["awakenings"]:
+            self.assertTrue(idx.find(e["to"]), e["to"])                    # the narrator knows the new form
+            if e.get("skill"):
+                self.assertTrue(idx.find(e["skill"], kind="skill"), e["skill"])
+
+    def test_every_skill_a_class_can_give_has_a_card(self):
+        meta, cards = world.load_world("tensura")
+        idx = cardmod.CardIndex(cards)
+        for cls, kit in meta["starting_kits"].items():
+            for entry in kit:
+                for name in ([entry["skill"]] if isinstance(entry.get("skill"), str) else entry.get("skill", [])):
+                    c = idx.find(name, kind="skill")
+                    self.assertTrue(c and tracker.name_match(name, c["name"]), (cls, name))   # the narrator knows it
+
+    def test_everyday_words_pull_in_no_cards(self):
+        _, cards = world.load_world("tensura")
+        idx = cardmod.CardIndex(cards)
+        self.assertEqual(idx.select("The light fades and water drips. Time passes in the red glow, and a wild beast "
+                                    "howls. You feel the wind and the fire, your body and soul heavy with aura.", "", ()), "")
+
+    def test_a_card_without_room_goes_in_as_its_opening(self):
+        cards = [{"id": f"lore:{n}", "name": n, "kind": "lore", "keywords": [n.lower()],
+                  "text": f"{n} is a test card. " + "More detail. " * 30} for n in ("Alpha", "Beta")]
+        idx = cardmod.CardIndex(cards)
+        budget, config.CARD_CHAR_BUDGET = config.CARD_CHAR_BUDGET, 700
+        try:
+            alpha, beta = idx.select("Alpha and Beta", "", ()).split("\n")
+        finally:
+            config.CARD_CHAR_BUDGET = budget
+        self.assertEqual(alpha, "Alpha (lore): " + cards[0]["text"])                  # the best match, whole
+        self.assertTrue(beta.startswith("Beta (lore): Beta is a test card."))         # no room left: its opening
+        self.assertLessEqual(len(beta), len("Beta (lore): ") + config.GIST_CHAR_LIMIT)
+
 
 class MigrateTests(unittest.TestCase):
     def test_migrate_brings_over_your_world_data(self):
@@ -130,6 +198,7 @@ class StrictGameTests(unittest.TestCase):
         llm.json_chat, llm.generate = self.m.json_chat, self.m.generate
         config.AUDIT = "rules"
         self.save = make_save()
+        self.addCleanup(self.save.close)
         meta = self.save.meta()
         meta["encounters"]["per_hour"] = 0          # random encounters make travel tests flaky
         self.save.set_meta(meta)
@@ -431,6 +500,44 @@ class StrictGameTests(unittest.TestCase):
     def test_intro_speaks_to_you(self):
         self.assertIn("You are Vine", self.save.get_kv("intro"))
 
+    def test_your_gender_reaches_everyone_who_talks_about_you(self):
+        p = self.save.state()["player"]
+        self.assertEqual((p["gender"], p["pronouns"]), ("male", "he/him"))       # first choice
+        self.assertIn("You are Vine, a male Giant", self.save.get_kv("intro"))
+        self.turn(A("look"))
+        self.assertIn("Player: Vine, a male Giant", self.m.last_user)
+        self.assertIn("Pronouns: he/him", self.m.last_user)
+        it = iter(["She", "1", "0", "0", "0", "0", "0", "", "", "auto"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            her, _, intro = chargen.create_character(self.save.meta(), self.save.cards(), input_fn=lambda _p: next(it))
+        self.assertEqual(her["pronouns"], "she/her")
+        self.assertIn("a female Giant", intro)
+
+    def test_the_world_opening_frames_the_start_and_a_local_greets_you(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            save = make_save(slot=2, location="Capital City Tempest")
+            self.addCleanup(save.close)
+            engine.begin(save)
+        shown = out.getvalue()
+        self.assertLess(shown.index("a series of questions"), shown.index("CHARACTER CREATION"))  # world.json prologue
+        self.assertLess(shown.index("everything went dark"), shown.index("You are Vine"))         # awakening, then you
+        self.assertLess(shown.index("You are Vine"), shown.index("You stand in the damp cave"))   # before the narrator
+        last = save.db.execute("SELECT engine_text FROM turns ORDER BY id DESC LIMIT 1").fetchone()[0]
+        self.assertEqual(last, "[SCENE] Rimuru notices you, a newcomer, and walks over to speak with you.")
+        self.assertIn("Rimuru", [n["name"] for n in save.state()["scene"]["npcs"]])          # really here: may act
+
+    def test_a_world_without_an_opening_starts_with_the_plain_intro(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            save = make_save(slot=2)
+            self.addCleanup(save.close)
+            meta = save.meta()
+            meta.pop("opening")
+            save.set_meta(meta)
+            engine.begin(save)
+        last = save.db.execute("SELECT engine_text FROM turns ORDER BY id DESC LIMIT 1").fetchone()[0]
+        self.assertTrue(last.startswith("[SCENE] You are Vine"), last)
+
     def test_third_person_is_rewritten_never_deleted(self):
         self.m.drafts += ["Vine looks around the damp cave.", "You look around the damp cave."]
         self.turn(A("look"))
@@ -591,7 +698,7 @@ class StrictGameTests(unittest.TestCase):
         self.assertIn("[WORLD VOICE] Evolution complete. Race: Giant -> Greater Giant.", text)
         self.assertIn("[WORLD VOICE] Existence Value increased from 120,000 to 240,000.", text)
         self.assertIn("[WORLD VOICE] Skill acquired: Giant's Strength.", text)
-        self.assertIn("a Greater Giant", self.m.last_user)                # the narrator only describes it
+        self.assertIn("a male Greater Giant", self.m.last_user)                # the narrator only describes it
         self.assertIn("Skills: Giant's Strength", self.m.last_user)
         self.assertIn("evolved from Giant into Greater Giant", tracker.facts_text(self.save.state(), 5))
         self.assertEqual(self.turn(A("evolve")), 0)                       # nothing further is defined
@@ -610,6 +717,126 @@ class StrictGameTests(unittest.TestCase):
         self.save.update_state(st)
         self.assertEqual(self.turn(A("evolve")), 1)
         self.assertEqual(self.save.state()["player"]["race"], "Greater Giant")
+
+    # ---------------- naming, souls, awakenings ----------------
+    def add_npc(self, name, power, hostile=False, trust=None):
+        st = self.save.state()
+        st["scene"]["npcs"].append({"name": name, "desc": "", "hostile": hostile, "power": power})
+        if trust is not None:
+            tracker.remember(st, name, st["location"], trust, "test", cap=3)
+        self.save.update_state(st)
+
+    def test_naming_someone_weaker_makes_a_subordinate_who_evolves(self):
+        self.add_npc("a goblin scout", 2000)                               # the player has 80,000 EP
+        self.assertEqual(self.turn(A("name", target="goblin scout", new_name="zakko")), 1)
+        st = self.save.state()
+        zakko = tracker.find_exact(st["scene"]["npcs"], "Zakko")
+        self.assertEqual(zakko["power"], 6000)                             # Goblin -> Hobgoblin: x3
+        self.assertEqual(st["subordinates"][0]["race"], "Hobgoblin")
+        self.assertIn("Zakko", [c["name"] for c in st["party"]])           # a subordinate follows you
+        self.assertEqual(st["npcs"]["Zakko"]["disposition"], 3)            # and is loyal
+        self.assertEqual((st["player"]["power"], st["player"]["drained"]), (79000, 1000))   # half their power
+        text = self.engine_text()
+        self.assertIn('[NAMING] Vine names a goblin scout "Zakko".', text)
+        self.assertIn("[WORLD VOICE] Zakko evolves: Goblin -> Hobgoblin.", text)
+        self.turn(A("rest"))
+        self.assertEqual(self.save.state()["player"]["power"], 80000)     # rest brings the magicules back
+        self.assertIn("magicules recover", self.engine_text())
+
+    def test_naming_too_much_at_once_means_low_magicule_sleep(self):
+        self.add_npc("a large ogre", 36000)                                # costs 18,000: over 20% of 80,000
+        clock = self.save.state()["clock"]
+        self.assertEqual(self.turn(A("name", target="ogre", new_name="Kurogane")), 1)
+        st = self.save.state()
+        self.assertGreaterEqual(st["clock"] - clock, 3 * 1440)            # three days asleep
+        self.assertEqual(st["player"]["power"], 80000)                    # and woke recovered
+        self.assertIn("low magicule sleep", self.engine_text())
+        self.assertEqual(st["subordinates"][0]["race"], "Kijin")         # Ogre -> Kijin, the named path
+
+    def test_naming_someone_stronger_is_only_between_equals(self):
+        self.add_npc("a wandering swordsman", 100000)                       # stronger than half of 80,000
+        self.assertEqual(self.turn(A("name", target="swordsman", new_name="Kaito")), 0)   # strangers: refused
+        self.add_npc("a old hermit", 100000, trust=2)
+        self.assertEqual(self.turn(A("name", target="hermit", new_name="Kaito")), 1)
+        st = self.save.state()
+        self.assertEqual(tracker.find_exact(st["scene"]["npcs"], "Kaito")["power"], 110000)   # little gain
+        self.assertEqual(st["subordinates"], [])
+        self.assertEqual(st["player"]["power"], 75000)                    # and little cost (5%)
+
+    def test_naming_refuses_what_it_cannot_do(self):
+        self.add_npc("a feral goblin", 500, hostile=True)
+        self.assertEqual(self.turn(A("name", target="feral goblin", new_name="Gobzo")), 0)    # hostile
+        self.meet("Gobta")
+        self.assertEqual(self.turn(A("name", target="Gobta", new_name="Gobzo")), 0)           # already named
+        self.add_npc("a goblin child", 500)
+        self.assertEqual(self.turn(A("name", target="goblin child", new_name="Rimuru")), 0)    # someone else's
+        self.assertEqual(self.turn(A("name", target="goblin child", new_name="Gobzo")), 0)     # a canon name
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.turn(A("name", target="goblin child")), 0)                  # no name given
+        self.assertIn("I name the goblin Gobzo", out.getvalue())
+
+    def test_a_name_from_someone_far_stronger_opens_named_evolutions(self):
+        self.evo_world(requires_named=True)
+        self.give(power=120000)
+        self.assertEqual(self.turn(A("evolve")), 0)                       # not named yet
+        st = self.save.state()
+        st["scene"]["npcs"].append({"name": "Rimuru", "desc": "", "hostile": False, "power": None})
+        self.save.update_state(st)
+        self.assertEqual(self.turn(A("be_named", target="Rimuru")), 0)   # does not trust you yet
+        st = self.save.state()
+        tracker.remember(st, "Rimuru", st["location"], 2, "test", cap=3)
+        self.save.update_state(st)
+        self.assertEqual(self.turn(A("be_named", target="Rimuru")), 1)
+        p = self.save.state()["player"]
+        self.assertEqual((p["named"], p["power"]), ({"by": "Rimuru", "kind": "master"}, 240000))
+        self.assertIn("The conditions for evolution into Greater Giant have been met", self.engine_text())
+        self.assertEqual(self.turn(A("be_named", target="Rimuru")), 0)   # one name only
+        self.assertEqual(self.turn(A("evolve")), 1)
+
+    def test_defeating_foes_gathers_souls_and_feats(self):
+        st = self.kill("a small slime")                                    # power 100: one soul
+        self.assertEqual((st["player"]["souls"], st["player"].get("feats", 0)), (1, 0))
+        self.add_npc("a horned tyrant", 10000000, hostile=True)
+        real = dice.attack
+        dice.attack = lambda rng, a, d, bonus=0: {"hit": True, "damage": 10 ** 9, "line": "forced hit"}
+        try:
+            self.turn(A("attack", target="horned tyrant"))
+        finally:
+            dice.attack = real
+        p = self.save.state()["player"]
+        self.assertEqual((p["souls"], p["feats"]), (100001, 1))           # 10,000,000 / 100 souls, and a feat
+        self.assertIn("[FEAT]", self.engine_text())
+
+    def test_the_harvest_festival_awakens_a_true_demon_lord_and_gifts_subordinates(self):
+        self.add_npc("a goblin scout", 2000)
+        self.turn(A("name", target="goblin scout", new_name="Zakko"))      # a Hobgoblin subordinate
+        self.give(power=200000, souls=9000)
+        self.assertEqual(self.turn(A("evolve", target="True Demon Lord")), 0)    # 1,000 souls short
+        self.give(souls=10000)
+        self.turn(A("look"))
+        self.assertIn("evolution into True Demon Lord have been met", self.engine_text())
+        self.assertEqual(self.turn(A("evolve", target="True Demon Lord")), 1)
+        st = self.save.state()
+        p = st["player"]
+        self.assertEqual((p["origin"]["class"], p["race"], p["souls"]), ("True Demon Lord", "True Giant", 0))
+        self.assertTrue(800000 <= p["power"] <= 2000000)                   # x4 to x10, talent decides
+        self.assertTrue({"Magic Nullification", "Demon Lord's Haki"} <= set(p["techniques"]))
+        zakko = st["subordinates"][0]
+        self.assertEqual((zakko["race"], zakko["power"]), ("Death Oni", 12000))   # the Gift: evolved, x2
+        self.assertEqual(tracker.find_exact(st["party"], "Zakko")["power"], 12000)
+        self.assertEqual(self.turn(A("evolve", target="True Demon Lord")), 0)    # once
+
+    def test_only_a_hero_egg_can_awaken_as_a_true_hero(self):
+        self.give(power=400000, feats=3)
+        self.assertEqual(self.turn(A("evolve", target="True Hero")), 0)  # a Merchant is no Hero Egg
+        st = self.save.state()
+        st["player"]["origin"]["class"] = "Hero Egg"
+        self.save.update_state(st)
+        self.assertEqual(self.turn(A("evolve", target="True Hero")), 1)
+        p = self.save.state()["player"]
+        self.assertEqual((p["origin"]["class"], p["race"]), ("True Hero", "Giant"))
+        self.assertIn("Hero's Haki", p["techniques"])
 
     # ---------------- v0.6: NPC memory ----------------
     def meet(self, *names):
@@ -715,7 +942,7 @@ class StrictGameTests(unittest.TestCase):
         self.turn(A("unclear"), "Raphael, what is that beast?")                 # the parser gave up; the engine did not
         self.assertTrue(self.answer().startswith("《Answer. A dangerous predator has EP"))
         self.turn(A("insight", target="Rimuru"))
-        self.assertIn("《Answer. Rimuru: Name: Rimuru Tempest", self.save.recent(1)[0]["narration"])   # from the card
+        self.assertIn("《Answer. Rimuru: Rimuru Tempest is a demonic slime", self.save.recent(1)[0]["narration"])   # from the card
         self.turn(A("insight", target="flat stone"))
         self.assertIn("flat stone: a smooth flat stone.", self.engine_text())
         self.turn(A("insight", target="zorgblat"))
@@ -739,8 +966,8 @@ class StrictGameTests(unittest.TestCase):
         said = self.save.recent(1)[0]["narration"]
         self.assertTrue(said.endswith("\n\n(Gobta thinks: I like this one, they smell of the forest.)"))
         self.assertIn("Gobta is friendly toward you", self.m.last_thought_prompt)     # it knows how they feel
-        self.assertIn("WHO THEY ARE: Race: Hobgoblin", self.m.last_thought_prompt)     # and who they are (card)
-        self.assertIn("THE PLAYER: Vine, a Giant, EP 80,000", self.m.last_thought_prompt)   # and who you are
+        self.assertIn("WHO THEY ARE: Gobta is a Hobgoblin", self.m.last_thought_prompt)     # and who they are (card)
+        self.assertIn("THE PLAYER: Vine (he/him), a male Giant, EP 80,000", self.m.last_thought_prompt)   # and who you are
         self.assertNotIn("[THOUGHT]", self.m.last_user)                               # the narrator never writes it
         self.turn(A("look"))
         self.assertNotIn("thinks:", self.save.recent(1)[0]["narration"])              # only the one you dealt with
@@ -754,8 +981,9 @@ class StrictGameTests(unittest.TestCase):
 
     def test_the_game_shows_how_it_read_your_action(self):
         self.assertEqual(engine.intent_text(A("attack", target="a lone wild beast", skill="Blade Transformation")),
-                         "attack → a lone wild beast · using Blade Transformation · STR · medium")
+                         "attack → a lone wild beast · using Blade Transformation")
         self.assertEqual(engine.intent_text(A("travel", destination="north")), "travel → north")
+        self.assertEqual(engine.intent_text(A("check", stat="dex", difficulty="hard")), "check · Agility · hard")   # plain words
         self.assertEqual(engine.intent_text(A("unclear")), "I could not read that as one action.")
         shown = []
         real, ui.thought = ui.thought, shown.append
@@ -871,6 +1099,129 @@ class StrictGameTests(unittest.TestCase):
         self.assertTrue(tracker.find(st["scene"]["npcs"], "goblin warrior")["hostile"])
         self.assertIn("[PARTY] a goblin warrior leaves you.", self.engine_text())
 
+    # ---------------- Phase 9: equipment ----------------
+    def fight(self, npc_name="a lone wild beast", power=100):
+        st = self.save.state()
+        st["scene"]["npcs"].append({"name": npc_name, "desc": "", "hostile": True, "power": power})
+        self.save.update_state(st)
+
+    def test_weapons_and_armor_count_in_the_dice(self):
+        self.give(items=["iron sword", "leather armor", "rope"])
+        self.assertEqual(self.turn(A("equip", item="rope")), 0)                     # no stats: not a weapon
+        self.assertEqual(self.turn(A("unequip")), 0)                                # nothing equipped yet
+        self.assertEqual(self.turn(A("equip", item="sword")), 1)
+        self.assertIn("readies the iron sword (+2 to attack rolls and damage)", self.engine_text())
+        self.turn(A("equip", item="leather armor"))
+        self.assertIn("Equipped: iron sword, leather armor.", self.m.last_user)    # the narrator sees what you wield
+        p, meta = self.save.state()["player"], self.save.meta()
+        self.assertEqual(engine.fighter(p, meta)["weapon"], 2)
+        self.assertEqual(engine.fighter(p, meta)["ac"], p["ac"] + 1)
+        self.fight()
+        self.turn(A("attack", target="beast"))
+        self.assertIn("+2 WEAPON", self.engine_text())
+        self.assertIn("% to hit)", self.engine_text())                            # the odds, in plain numbers
+        self.assertEqual(self.turn(A("unequip", item="sword")), 1)
+        p = self.save.state()["player"]
+        self.assertEqual(engine.fighter(p, meta)["weapon"], 0)
+        self.assertEqual(engine.fighter(p, meta)["ac"], p["ac"] + 1)               # the armor stays on
+
+    def test_buying_readies_a_weapon_and_selling_it_puts_it_away(self):
+        self.market(coins=25)
+        self.assertEqual(self.turn(A("buy", item="dagger")), 1)
+        self.assertIn("readies the dagger (+1", self.engine_text())                # a free hand: it goes on by itself
+        self.assertEqual(self.turn(A("sell", item="dagger")), 1)
+        p = self.save.state()["player"]
+        self.assertIsNone(engine.gear(p, self.save.meta(), "weapon"))
+        self.assertNotIn("Equipped:", self.m.last_user)
+
+    def test_play_styles_and_starting_gear(self):
+        for _, _, st in chargen.STYLES:                       # every style is the same array, only in a new order
+            self.assertEqual(sorted(st.values()), sorted(chargen.STANDARD_ARRAY))
+            self.assertEqual(set(st), set(dice.STATS))
+        self.assertEqual(chargen.assign_stats(lambda _p: "1"), (chargen.STYLES[1][2], "Scout"))
+        it = iter(["4", "8", "10", "12", "13", "14", "15"])                   # custom: you type the six values
+        stats, style = chargen.assign_stats(lambda _p: next(it))
+        self.assertEqual((stats["str"], stats["cha"], style), (8, 15, "Custom"))
+        meta, _ = world.load_world("tensura")
+        p = chargen.build_character(meta, "A", "Human", stats, 1000, {"class": "Swordsmen", "location": "Wild"}, style)
+        self.assertEqual(p["equipped"], {"weapon": "iron sword"})               # the kit's sword is in your hand
+
+    # ---------------- Phase 10: escape and tactics ----------------
+    def test_running_from_a_fight_is_an_agility_roll(self):
+        self.fight()
+        real = dice.check
+        try:
+            dice.check = lambda rng, a, stat, diff, bonus=0: {"success": False, "line": f"{stat} {diff} FAILURE"}
+            self.assertEqual(self.turn(A("travel", destination="north")), 1)
+            text = self.engine_text()
+            self.assertIn("[ESCAPE] Vine tries to get away from a lone wild beast: dex", text)
+            self.assertIn("cuts off the escape", text)
+            self.assertIn("[THREAT]", text)                                        # and it gets its free attack
+            self.assertEqual(self.save.state()["location"], "Wild")
+            dice.check = lambda rng, a, stat, diff, bonus=0: {"success": True, "line": f"{stat} {diff} SUCCESS"}
+            self.turn(A("travel", destination="north"))
+        finally:
+            dice.check = real
+        self.assertEqual(self.save.state()["location"], "Deeper tunnel")
+        self.assertNotIn("[THREAT]", self.engine_text())
+        self.turn(A("travel", destination="north"))                                # no fight: no roll at all
+        self.assertNotIn("[ESCAPE]", self.engine_text())
+
+    def test_defending_raises_your_guard_for_the_attacks_that_come_now(self):
+        self.assertEqual(self.turn(A("defend")), 0)                                # nothing is attacking you
+        self.fight()
+        acs, real = [], dice.attack
+        dice.attack = lambda rng, a, d, bonus=0: acs.append(d["ac"]) or {"hit": False, "damage": 0, "line": "miss"}
+        try:
+            self.turn(A("look"))
+            self.turn(A("defend"))
+            self.turn(A("look"))
+        finally:
+            dice.attack = real
+        self.assertEqual(acs, [acs[0], acs[0] + engine.DEFEND_AC, acs[0]])          # one enemy turn, then it drops
+        self.assertIn("[DEFEND]", self.save.db.execute("SELECT engine_text FROM turns ORDER BY id DESC LIMIT 1 OFFSET 1")
+                      .fetchone()[0])
+
+    def test_the_advisor_and_your_eyes_size_up_a_threat(self):
+        meta = self.save.meta()
+        meta["encounters"].update(per_hour=1.0, cap=1.0, table=[{"name": "a big bear", "hostile": True, "power_mult": 30}])
+        R = engine.Result()
+        engine.maybe_encounter(random.Random(1), self.save.state(), meta, 240, R)
+        self.assertIn("It looks far stronger than you.", R.lines[0])              # no advisor needed to see that
+        self.give(techniques=["Raphael"])
+        self.fight()
+        self.turn(A("look"))
+        self.assertRegex(self.engine_text(), r"Raphael warns: a lone wild beast has .+ Escape odds: \d+%\.")
+
+    # ---------------- bugs ----------------
+    def test_a_new_beast_with_the_same_name_is_not_already_dead(self):
+        st = self.kill("a lone wild beast")
+        self.assertNotIn("a lone wild beast", st["foes"])
+        self.assertNotIn("a lone wild beast", st["dead"])          # nobodies do not fill the narrator's list of the dead
+        self.fight()                                               # another one shows up
+        real = dice.attack
+        dice.attack = lambda rng, a, d, bonus=0: {"hit": False, "damage": 0, "line": "miss"}
+        try:
+            self.turn(A("attack", target="beast"))
+        finally:
+            dice.attack = real
+        self.assertNotIn("DEFEATED", self.engine_text())           # a miss never kills it
+        self.assertIn("Gobta", self.kill("Gobta")["dead"])          # named people do stay dead
+
+    def test_healing_is_not_wasted_and_the_narrator_knows_how_hurt_you_are(self):
+        self.give(items=["travel rations"])
+        self.assertEqual(self.turn(A("use", item="rations")), 0)   # full health: refused, and you keep it
+        self.turn(A("look"))
+        self.assertIn("(unhurt)", self.m.last_user)
+        st = self.save.state()
+        st["player"]["hp"] = 1
+        self.save.update_state(st)
+        self.turn(A("use", item="rations"))                        # its effect comes from the world's price list
+        p = self.save.state()["player"]
+        self.assertEqual(p["hp"], min(p["max_hp"], 4))
+        self.assertIsNone(tracker.find(p["inventory"], "travel rations"))
+        self.assertIn("(barely standing)" if p["hp"] / p["max_hp"] <= 0.15 else "(", self.m.last_user)
+
     def test_old_saves_are_upgraded(self):
         old = {"story": "x", "player": {"name": "A", "inventory": ["rope"]}, "location": "Wild", "clock": 0}
         st = tracker.ensure_state(old)
@@ -879,6 +1230,7 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(st["player"]["coins"], 0)
         self.assertEqual(st["npcs"], {})
         self.assertEqual(st["party"], [])
+        self.assertEqual(st["player"]["equipped"], {})
 
     def test_name_matching(self):
         self.assertTrue(tracker.name_match("the knives", "knife") or tracker.name_match("knife", "rusty knife"))
@@ -1010,6 +1362,7 @@ class WikiTests(unittest.TestCase):
 
     def test_research_adds_card_to_save(self):
         save = make_save(2)
+        self.addCleanup(save.close)
         llm.json_chat = lambda *a, **k: {"name": "Shion", "kind": "character", "keywords": ["shion"],
                                          "text": "Rimuru's secretary."}
         card = wiki.research(save, "Shion", interactive=False, wiki=self.mk(None, "testworld"), out=lambda *_: None)

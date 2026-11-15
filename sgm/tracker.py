@@ -42,11 +42,13 @@ def ensure_state(state):
     state.setdefault("journal", [])
     state.setdefault("quest_counter", 0)
     state.setdefault("seeds", [])
+    state.setdefault("subordinates", [])      # the people the player named
     state.setdefault("places", {})
     state.setdefault("npcs", {})
     state.setdefault("party", [])
     state["player"].setdefault("inventory", [])
     state["player"].setdefault("coins", 0)
+    state["player"].setdefault("equipped", {})
     state["player"]["inventory"] = [i if isinstance(i, dict) else {"name": str(i), "qty": 1, "desc": ""}
                                     for i in state["player"]["inventory"]]
     return state

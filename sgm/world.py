@@ -34,6 +34,20 @@ def append_card(wid, card):
     write_cards(wid, cards)
 
 
+SLOTS = {"weapon": "attack", "armor": "defense"}    # equipment slot -> the item stat that fills it
+
+
+def item_stats(meta, name):
+    """Weapon, armor and healing values for an item, from the world's price list and loot table (by exact name),
+    so a dagger is the same dagger whether it was bought, looted or part of a starting kit."""
+    for e in (meta.get("price_list") or []) + (meta.get("loot") or []):
+        if (e.get("name") or "").lower() == (name or "").lower():
+            st = {k: int(e[k]) for k in ("attack", "defense") if isinstance(e.get(k), int) and e[k] > 0}
+            heal = (e.get("effect") or {}).get("heal")
+            return {**st, "heal": int(heal)} if isinstance(heal, int) and heal > 0 else st
+    return {}
+
+
 # ---- power scale ----
 def tier_of(meta, power):
     """Worlds with a numeric power metric (like Tensura's EP) turn it into a tier on a log scale.

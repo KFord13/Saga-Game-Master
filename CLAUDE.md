@@ -19,6 +19,17 @@ result the engine already decided. It never decides what exists or what happened
   `advisor_skills`): their words are written by the engine (advisor_speech), never by the narrator.
   NPC thoughts: the engine picks the thinker (Result.thinker); npc_thought words it in a small separate
   call and audits it. Companions (state["party"], world.json `party`) are re-added to every new scene.
+  Equipment: item stats come only from world.json (world.item_stats); engine.fighter() applies them.
+  Class bonuses: world.json `starting_kits` (chargen.starting_kit, keyed by class or age): items, coins,
+  skills (a list = one at random), power, growth. Every skill a kit can give needs a skill card (tested).
+  Evolutions: world.json `evolutions` (keyed by race, several steps and paths) and `awakenings` (any race,
+  set the class): conditions and effects are all data (open_evolutions, qualifies, evolve). Naming:
+  world.json `naming`; name_npc / be_named and the costs are engine rules. Souls and feats come from kills
+  (reap). Subordinates (state["subordinates"]) wait where they were named, or follow in the party.
+  Openings (world.json `opening`): fixed world text is shown by the engine (Result.lead); the greeter is
+  picked by the engine (first character the start place's card names), never by the narrator.
+- cards.py: only keyword-matched cards reach the narrator, within config.CARD_CHAR_BUDGET; matches with
+  no room left go in as their opening sentence. Card count does not cost context, generic keys do.
 - tracker.py: inventory, quests, journal, places, story digest, name matching.
 - scene.py: generated once on arrival and saved. Hidden items never appear in narrator prompts.
 - audit.py: sentence-level rules (names, objects, sudden events, time skips, absent canon characters

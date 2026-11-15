@@ -60,6 +60,11 @@ def fmt_clock(minutes):
     return f"Day {minutes // 1440 + 1} {minutes % 1440 // 60:02d}:{minutes % 60:02d}"
 
 
+def kind_text(p):
+    """What the player is, for the model: "male Slime" (just "Slime" for characters made before genders)."""
+    return f"{p['gender']} {p['race']}" if p.get("gender") else p["race"]
+
+
 def power_text(meta, p):
     pw = meta.get("power", {})
     if pw.get("mode") != "log":

@@ -3,3 +3,6 @@ __pycache__/
 .venv/
 worlds/*/wiki_cache/
 worlds/*/cards.backup-*.json
+worlds/*/world.json.bak-*
+/Anime World_*.json
+graphify-out/

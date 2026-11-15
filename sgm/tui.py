@@ -32,7 +32,13 @@ TAG_COLORS = {
     "TRAVEL": BLUE, "REST": BLUE, "TALK": BLUE, "HELP": BLUE, "LOOK": BLUE, "SCENE": BLUE, "ACTION": BLUE,
     "QUEST": CYAN, "QUEST COMPLETE": CYAN, "WORLD VOICE": VIOLET, "WORLD": VIOLET, "ENGINE": YELLOW,
     "INSIGHT": CYAN, "SKILL": VIOLET, "THOUGHT": "#b392d6", "PARTY": GREEN, "ALLY": GREEN,
+    "EQUIP": GREEN, "DEFEND": BLUE, "ESCAPE": YELLOW,
 }
+GOOD = re.compile(r"\b(?:NATURAL 20, CRITICAL SUCCESS|CRITICAL HIT|SUCCESS|HIT|DEFEATED)\b")   # roll outcomes, colored
+BAD = re.compile(r"\b(?:NATURAL 1, CRITICAL FAILURE|FAILURE|MISS|FALLEN)\b")
+ODDS = re.compile(r"\d+% (?:chance|to hit)")
+OPTION = re.compile(r"^\s*(\d+|[a-zA-Z]|Enter)\) (.+)$")    # "0) Goblin", "q) quit", "Enter) skip": a menu line
+MENU_ROWS = 9
 DIALOGUE, ADVISOR = "#e6c99a", f"italic {CYAN}"     # people speaking, and an advisor skill's 《 》 words
 THOUGHT = "#b392d6"                                  # an NPC's private thought
 THOUGHT_LINE = re.compile(r"^\((.+?) thinks?: (.+?)\)?\s*$")
@@ -106,13 +112,37 @@ def event_banners(lines):
     return out[:3]
 
 
+def glow(text, color, at, spread=4, to="#ffffff", t=None):
+    """Text in one color with a bright highlight centered on character `at` (a shimmer, frame by frame)."""
+    t = t if t is not None else Text()
+    for i, ch in enumerate(text):
+        g = max(0.0, 1 - abs(i - at) / spread) if at is not None else 0.0
+        t.append(ch, style=f"bold {blend(color, to, g * 0.85)}")
+    return t
+
+
+def shimmer_at(text, now, speed=14, spread=4):
+    """Where the shimmer is on `text` at time `now`: it sweeps across, then waits off the edge."""
+    return (now * speed) % (len(text) + 3 * spread) - spread
+
+
+def gradient(colors, t):
+    """A color part way (t from 0 to 1) along a list of colors."""
+    t = min(1.0, max(0.0, t)) * (len(colors) - 1)
+    i = min(int(t), len(colors) - 2)
+    return blend(colors[i], colors[i + 1], t - i)
+
+
+def menu_option(line):
+    """A printed menu line as (key, label, description)."""
+    key, text = OPTION.match(line).groups()
+    label, _, desc = text.partition(": ")
+    return key, label.strip(), desc.strip()
+
+
 def banner_text(title, subtitle, color, glow_at=None):
     """A centered banner; glow_at sweeps a bright highlight across the title (the shimmer)."""
-    head = f"✦   {title}   ✦"
-    t = Text(justify="center")
-    for i, ch in enumerate(head):
-        glow = max(0.0, 1 - abs(i - glow_at) / 4) if glow_at is not None else 0.0
-        t.append(ch, style=f"bold {blend(color, '#ffffff', glow * 0.85)}")
+    t = glow(f"✦   {title}   ✦", color, glow_at, t=Text(justify="center"))
     if subtitle:
         t.append("\n" + subtitle, style=DIM)
     return t
@@ -238,8 +268,10 @@ class SGMApp(App):
     .rule {{ height: 1; width: 100%; margin-top: 1; overflow: hidden; }}
     .banner {{ height: auto; width: 100%; }}
     .event {{ height: auto; width: 100%; margin-top: 1; text-align: center; }}
-    .boot {{ height: auto; width: 100%; margin-bottom: 1; }}
+    .boot {{ height: auto; width: 100%; margin-bottom: 1; border: round #444444; padding: 0 1; }}
     #suggest {{ display: none; height: auto; max-height: 10; padding: 0 2; background: #1a1a1a; }}
+    #menu {{ display: none; height: auto; border: round {ACCENT}; border-title-color: {ACCENT}; border-title-style: bold;
+             border-subtitle-color: {DIM}; padding: 0 1; margin: 0 1; }}
     #activity {{ height: 1; padding: 0 2; }}
     #entry {{ border: round #555555; background: transparent; padding: 0 1; height: 3; width: 100%; }}
     #entry:focus {{ border: round {ACCENT}; }}
@@ -285,6 +317,9 @@ class SGMApp(App):
         self._new_para = True
         self._status = None                # (state, meta) of the last status bar, redrawn while the HP bar moves
         self._hp_shown, self._hp_anim = None, None
+        self._opts = []                    # menu lines printed since the last prompt ("0) Goblin")
+        self._last_sys = ""                # the last plain line shown: a menu's title
+        self.menu = None                   # {"title", "opts": [(key, label, desc)], "sel"} while a menu is open
 
     # ------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
@@ -304,6 +339,7 @@ class SGMApp(App):
                 yield Button("Apply and save as default", id="set_save")
                 yield Button("Close", id="set_close")
         yield Static("", id="suggest")
+        yield Static("", id="menu")
         yield Static("", id="activity")
         yield Input(id="entry")
         with Horizontal(id="footer"):
@@ -432,7 +468,9 @@ class SGMApp(App):
             boot.append("  ◆ ", style=ACCENT)
             boot.append(f"{k:<9}", style=DIM)
             boot.append(f"{v}\n", style="#c8c8c8")
-        self._enqueue(Static(boot, classes="boot"))
+        box = Static(boot, classes="boot")
+        box.border_title = Text("✻ Welcome", style=f"bold {ACCENT}")
+        self._enqueue(box)
 
     def show_status(self, state, meta):
         p = state["player"]
@@ -466,7 +504,8 @@ class SGMApp(App):
         t.append(f"  {p['race']} Lv {p['level']}", style=DIM)
         sep()
         t.append("HP ", style=DIM)
-        t.append("━" * filled, style=hp_color)
+        for i in range(filled):
+            t.append("━", style=gradient([RED, YELLOW, GREEN], i / 9))
         t.append("━" * (10 - filled), style="#3a3a3a")
         t.append(f" {p['hp']}/{p['max_hp']}", style=f"bold {num_color}" if a else hp_color)
         sep()
@@ -503,6 +542,10 @@ class SGMApp(App):
                 body.append(f"[{m.group(1)}] ", style=TAG_COLORS.get(m.group(1), DIM))
             style = f"bold {VIOLET}" if m and m.group(1) in ("WORLD VOICE", "LEVEL UP") else DIM
             body.append(rest, style=style)
+        if not scramble:
+            body.highlight_regex(GOOD, f"bold {GREEN}")
+            body.highlight_regex(BAD, f"bold {RED}")
+        body.highlight_regex(ODDS, YELLOW)
         return body
 
     def show_engine(self, lines):
@@ -563,6 +606,10 @@ class SGMApp(App):
 
     def add_line(self, line):
         self.transcript.append(line)
+        if not self.in_turn and OPTION.match(line):
+            self._opts.append(line)          # part of a menu: shown as one when the prompt comes
+            return
+        self._flush_opts()
         if self.in_turn and self.typewriter:
             self._turn_buf.append(line)      # hold the story until the dice have been shown
             return
@@ -581,7 +628,14 @@ class SGMApp(App):
             self._enqueue(Horizontal(Static(marker, classes="marker"), body, classes=classes),
                           type_body=body, type_text=line)
         else:
+            if line.strip():
+                self._last_sys = line.strip()
             self._enqueue(Static(Text(line if line.strip() else " ", style=DIM), classes="sys"))
+
+    def _flush_opts(self):
+        opts, self._opts = self._opts, []
+        for o in opts:
+            self._render_line(o, story=False)
 
     def show_partial(self, text):
         """The unfinished last line while a reply is streaming in (only when the typewriter is off)."""
@@ -617,6 +671,13 @@ class SGMApp(App):
             self._flush_story()
         self.in_turn = False
         self.prompt_text = prompt.strip()
+        if self._opts and self.prompt_text not in MAIN_PROMPTS:
+            self.menu = {"title": self._last_sys, "opts": [menu_option(o) for o in self._opts], "sel": 0}
+            self._opts = []
+        else:
+            self._flush_opts()
+            self.menu = None
+        self._render_menu()
         self.waiting, self.busy = True, False
         self.activity_label = "Working"
         self.prog = {"label": "", "tokens": 0, "cap": 0, "t0": time.time()}
@@ -640,6 +701,9 @@ class SGMApp(App):
         self.ctx["inventory"] = [i["name"] if isinstance(i, dict) else str(i) for i in state["player"].get("inventory", [])]
         self.ctx["evolve"] = list(state.get("evolution_offer") or [])
         self.ctx["party"] = [c["name"] for c in state.get("party") or []]
+        self.ctx["hostile"] = any(n.get("hostile") for n in sc.get("npcs", []))
+        self.ctx["gear"] = [i for i in self.ctx["inventory"] if set(world.item_stats(meta, i)) & set(world.SLOTS.values())]
+        self.ctx["equipped"] = [n for n in (state["player"].get("equipped") or {}).values() if n in self.ctx["inventory"]]
         try:
             from . import scene as scene_mod, tracker
             self.ctx["hub"] = bool(sc) and scene_mod.can_offer_quest(meta, state)
@@ -683,6 +747,10 @@ class SGMApp(App):
         options += [(f"recruit {n}", "ask them to join you") for n in self.ctx["npcs"] if n not in self.ctx["party"]]
         options += [(f"dismiss {n}", "your companion") for n in self.ctx["party"]]
         options += [(f"attack {n}", "present") for n in self.ctx["npcs"]]
+        if self.ctx.get("hostile"):
+            options.append(("defend", "raise your guard: harder to hit this turn"))
+        options += [(f"equip the {i}", "weapon or armor") for i in self.ctx.get("gear", []) if i not in self.ctx.get("equipped", [])]
+        options += [(f"unequip the {i}", "put it away") for i in self.ctx.get("equipped", [])]
         options += [(f"go {e}", "exit") for e in self.ctx["exits"]]
         options += [(f"use the {i}", "you carry it") for i in self.ctx["inventory"]]
         options += [(f"buy the {w}", "for sale here") for w in self.ctx["wares"]]
@@ -720,6 +788,39 @@ class SGMApp(App):
         box.update(t)
         box.styles.display = "block"
         self._update_footer()
+
+    def _render_menu(self):
+        """A numbered choice as a menu: arrow keys move, Enter picks. Typing the number still works."""
+        box = self.query_one("#menu", Static)
+        if not self.menu:
+            box.styles.display = "none"
+            return
+        opts, sel = self.menu["opts"], self.menu["sel"]
+        top = min(max(0, sel - MENU_ROWS // 2), max(0, len(opts) - MENU_ROWS))
+        t = Text()
+        if top:
+            t.append(f"  ↑ {top} more\n", style=FAINT)
+        avail = max(20, self.size.width - 6)                       # margin, border and padding
+        width = min(avail - 7, max(len(label) for _, label, _ in opts[top:top + MENU_ROWS]) + 2)
+        room = avail - 7 - width                                    # one line per option: cut, never wrap
+        for i in range(top, min(len(opts), top + MENU_ROWS)):
+            key, label, desc = opts[i]
+            label = label if len(label) < width else label[:width - 2] + "…"
+            desc = "" if room < 12 else desc if len(desc) <= room else desc[:room - 1] + "…"
+            chosen = i == sel
+            t.append("❯ " if chosen else "  ", style=f"bold {ACCENT}")
+            t.append(f"{'' if key == 'Enter' else key + '.':>4} ", style=ACCENT if chosen else FAINT)
+            t.append(f"{label:<{width}}", style=f"bold {ACCENT}" if chosen else "#d0d0d0")
+            t.append(desc, style=blend(ACCENT, DIM, 0.5) if chosen else DIM)
+            t.append("\n")
+        rest = len(opts) - top - MENU_ROWS
+        if rest > 0:
+            t.append(f"  ↓ {rest} more\n", style=FAINT)
+        t.rstrip()
+        box.update(t)
+        box.border_title = self.menu["title"][:80] or "Choose"
+        box.border_subtitle = "↑↓ choose · enter select · or type"
+        box.styles.display = "block"
 
     def on_input_changed(self, event: Input.Changed):
         if event.input.id == "entry":
@@ -761,6 +862,15 @@ class SGMApp(App):
             return
         if not self.waiting:
             return                       # the game is busy; keep what was typed
+        menu, shown = self.menu, None
+        if menu:
+            if not text.strip():                          # Enter on the highlighted choice
+                key = menu["opts"][menu["sel"]][0]
+                text = "" if key == "Enter" else key
+            shown = next((label for key, label, _ in menu["opts"] if key.lower() == text.strip().lower()
+                          or (key == "Enter" and not text.strip())), None)
+            self.menu = None
+            self._render_menu()
         self.finish_animations()
         event.input.value = ""
         self.sugg = []
@@ -770,9 +880,10 @@ class SGMApp(App):
             self.history.append(text)
         self.hist_i = len(self.history)
         self.transcript.append("> " + text)
-        if self.prompt_text and self.prompt_text not in MAIN_PROMPTS:
+        if self.prompt_text and self.prompt_text not in MAIN_PROMPTS and not menu:   # a menu's title is already shown
             self._enqueue(Static(Text(self.prompt_text, style=DIM), classes="sys gap"))
-        echo = Static(Text.assemble(("❯ ", ACCENT), text), classes="echo" + ("" if self.prompt_text not in MAIN_PROMPTS else " gap"))
+        echo = Static(Text.assemble(("❯ ", ACCENT), shown or text),
+                      classes="echo" + ("" if self.prompt_text not in MAIN_PROMPTS else " gap"))
         self._enqueue(echo)
         self._log().anchor()
         self.answers.put(text)
@@ -780,7 +891,10 @@ class SGMApp(App):
     def on_key(self, event):
         if event.key not in ("up", "down") or self._settings_open():
             return
-        if self.sugg:
+        if self.menu:
+            self.menu["sel"] = (self.menu["sel"] + (1 if event.key == "down" else -1)) % len(self.menu["opts"])
+            self._render_menu()
+        elif self.sugg:
             self.sel = (self.sel + (1 if event.key == "down" else -1)) % len(self.sugg)
             self.sel_explicit = True
             self._render_suggestions()
@@ -800,8 +914,10 @@ class SGMApp(App):
         if self.busy:
             frame = SPINNER[int(time.time() * 10) % len(SPINNER)]
             secs = int(time.time() - self.busy_since)
-            label = FLAVOR.get(self.activity_label, self.activity_label)
-            t = Text.assemble((frame + " ", ACCENT), (f"{label}… ", "bold #d0d0d0"), (f"{secs}s", DIM))
+            label = FLAVOR.get(self.activity_label, self.activity_label) + "…"
+            t = Text.assemble((frame + " ", ACCENT))
+            glow(label, ACCENT, shimmer_at(label, time.time()), to="#ffe2cf", t=t)
+            t.append(f" {secs}s", style=DIM)
             p = self.prog
             if p["label"] and p["cap"]:
                 if p["tokens"] == 0:
@@ -810,7 +926,8 @@ class SGMApp(App):
                     filled = min(12, round(12 * p["tokens"] / p["cap"]))
                     elapsed = max(0.1, time.time() - p["t0"])
                     t.append("   ")
-                    t.append("━" * filled, style=ACCENT)
+                    for i in range(filled):
+                        t.append("━", style=gradient([ACCENT, VIOLET], i / 11))
                     t.append("━" * (12 - filled), style="#3a3a3a")
                     t.append(f"  {p['tokens']} tokens · {p['tokens'] / elapsed:.0f} tok/s", style=DIM)
             self.activity_text = t.plain
@@ -834,7 +951,9 @@ class SGMApp(App):
             meta = self.query_one("#meta", Static)
         except Exception:
             return
-        if self.sugg:
+        if self.menu:
+            k = "↑↓ choose · enter select · or type the number"
+        elif self.sugg:
             k = "tab complete · ↑↓ choose · enter run · esc close"
         elif self._typing or self._queue:
             k = "esc show it all now"

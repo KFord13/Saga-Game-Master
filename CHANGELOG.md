@@ -1,5 +1,107 @@
 # Changelog
 
+## 0.9.0
+Story cards (Tensura)
+- Merged the "Anime World: That Time I Got Reincarnated As A Slime" AI Dungeon export into the
+  Tensura cards: 389 -> 1008 cards. 146 cards that both packs had are now one card each (people lead
+  with the wiki's who/looks/personality, then the RPG card's EP, race and skills; places and races
+  keep the RPG text first). Repeated sentences are dropped. Old ids, EP and the character creation
+  menus are unchanged. The previous file is worlds/tensura/cards.backup-20261102-110954.json.
+- Every card was read and corrected (about 400 fixes): AI Dungeon instructions the engine does not
+  follow are gone ("fill in the player's EV", "+150,000 EP", "pick a unique skill for the user"),
+  contradictions and alternate translations resolved, duplicate people and places merged, broken
+  info boxes and cut-off sentences repaired, misfiled cards given the right kind (lists and plants
+  are not characters). The "Skill Descriptions" and "Magic Sub Types" lists are one card per skill;
+  their invented spells and their wrong guesses about named Ultimate skills are dropped.
+- Guy Crimson's EP was imported as 3,900,000 (a "39,00,000" typo); it is 39,000,000.
+- Spells and arts (Fireball, Aura Slash...) are lore, not skills, so a Mage is never refused one.
+- Everyday words no longer pull cards into the narrator's context ("light", "water", "time", "red",
+  "guy", "wild beast", "aura", "skills"...). Those cards are still found by their exact name.
+- A matched card with no room left in the card budget now goes in as its opening sentence instead of
+  being left out.
+
+More lore per turn
+- The card budget is sized from the context window: whatever the rest of the prompt and the reply
+  leave free (15,750 characters at 8000 tokens, 30,750 at 12288; it was 5,000 / 8,000). The cards of
+  the place, the people present and your skills go in up to 1,500 characters (was 600), so people
+  keep their personality, and an NPC's private thought sees up to 1,000 characters of their card.
+
+Class bonuses are real
+- world.json `starting_kits` entries can now give a skill ("skill": a name, or a list to be born with
+  one of them at random), bonus power ("power") and faster growth ("growth", a multiplier on what each
+  level-up adds), as well as items and coins. Tensura: Gifted are born with a random Unique Skill from
+  a pool of 24 original ones (each has a card), Main Character starts with Predator, Demon Lord Seed
+  with +150,000 EP, Hero Egg with +777,777 EP, and no class grows 10% faster. The intro says what your
+  class gave you, and the class cards say exactly what the engine gives.
+
+Evolution, awakenings and naming
+- Evolutions are full chains (Goblin -> Hobgoblin/Goblina -> Death Oni -> Wicked Oni -> Divine Fighter,
+  Kijin -> Wicked Oni or Mystic Oni, Human -> Sage -> Saint -> Divine Human, daemons up to Devil Lord...),
+  with several paths to one form. New conditions: a name from someone far stronger, souls, feats
+  (victories over stronger foes), class and gender. New effects: rolled multipliers ([4, 10]) and flat
+  bonuses (Sage +100,000, Saint +1,000,000, Divinity +2,000,000).
+- Awakenings for any race (world.json `awakenings`): the Harvest Festival (200,000 EP and 10,000 souls,
+  or 100,000 souls alone) makes you a True Demon Lord, takes your race to the end of its line, multiplies
+  your EP 4-10x and gives your subordinates their Gifts. A Hero Egg with 400,000 EP and 3 feats becomes a
+  True Hero.
+- Defeated foes give souls (one per 100 of their power); beating a stronger foe is a feat.
+- Naming (world.json `naming`): name someone at most half your strength and they become your subordinate,
+  gain power, evolve if their race evolves by name (Goblin -> Hobgoblin, Ogre -> Kijin, Direwolf ->
+  Tempest Wolf...) and follow you or wait where you named them. It costs half their power from yours until
+  you rest; spending over a fifth of your power at once means three days of low magicule sleep. Someone
+  stronger can only share a name as an equal, if they trust you. Ask someone far stronger who trusts you
+  to name you, and named evolutions open up. /stats shows souls, feats, your namer, your subordinates
+  and what every evolution still needs.
+- Ages grow differently: Teenager 15%, Young Adult 10%, Prime Adult 5% more power per level.
+
+Gender
+- Character creation asks for a gender (male, female, nonbinary). The intro, the narrator, the scene
+  writer and NPC thoughts all know it, and people use your pronouns when they talk about you.
+
+World openings
+- world.json `opening`: `prologue` is shown before character creation, `awakening` before the first
+  narration (`{intro}` marks where "You are ..." goes), and with `greeter` the first person the start
+  place's card names walks over to meet you (Rimuru in Capital City Tempest). Tensura has one.
+Game (Phase 9: equipment)
+- Weapons and armor have stats in world.json (`attack` and `defense` on price list and loot entries).
+  `equip` / `unequip` them; a weapon adds to attack rolls and damage (+2 WEAPON in the dice line), armor
+  adds to your AC. A weapon or armor you buy or pick up goes on by itself if that slot is free; a
+  starting kit's sword is in your hand from the start. Selling or dropping it unequips it.
+- New wares in Tensura: leather armor (+1), chain shirt (+2). Dagger +1, iron sword +2. Travel rations
+  restore 3 HP.
+
+Game (Phase 10: escape and tactics)
+- Running from a fight is an Agility roll against the strongest hostile (easier against weaker foes,
+  never impossible). Fail and it gets a free attack while you stay.
+- `defend` raises your guard (+5 AC) against the attacks that come right after it.
+- When something hostile arrives, everyone can see how strong it looks. Advisor skills also give your
+  escape odds.
+
+Easier to play without knowing D&D
+- Character creation asks how you handle trouble (Fighter, Scout, Scholar, Diplomat) instead of
+  making you assign six numbers. Custom is still there. Race choices show their starting power.
+- Every roll shows your chance first: "(65% to hit)", "(50% chance)".
+- /stats explains each stat in plain words, with a bar, and shows your armor and what you wield.
+- The game's reading of your action says "Agility" instead of "DEX", and no longer shows a
+  difficulty for attacks (attacks roll against armor).
+- The narrator is told how hurt you are (unhurt, wounded, barely standing) and what you wield.
+- An unreadable action now lists the fighting options when something hostile is here.
+
+App
+- Numbered choices (slots, world, race, class, play style...) open as a menu: arrow keys move,
+  Enter picks, typing the number still works. Only the choice is kept in the story log.
+- The "working" line shimmers; the HP bar and the token bar are gradients.
+- Roll outcomes stand out: SUCCESS, HIT and DEFEATED in green, FAILURE, MISS and FALLEN in red,
+  the odds in yellow. The welcome info sits in a box.
+- Autocomplete offers defend (when something is hostile), equip and unequip.
+
+Fixes
+- Killing a generic creature ("a lone wild beast") stored its 0 HP under that name, so the next one
+  with the same name died to any attack, even a miss. Wounds no longer carry over to new creatures.
+- Generic creatures no longer pile up in the narrator's list of the dead.
+- A healing item is refused at full health instead of being used up for nothing.
+- A save's database file is closed when you go back to the slot menu.
+
 ## 0.8.0
 Game (Phase 8: companions)
 - People who are loyal to you (disposition +3, world.json `party`) join when you `recruit` them

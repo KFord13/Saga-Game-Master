@@ -6,7 +6,7 @@ New people and creatures arrive only through the engine (dice encounters, quests
 the narrator felt like adding drama."""
 import re
 
-from . import config, llm, tracker
+from . import config, llm, tracker, ui
 
 SCENE_SCHEMA = {
     "type": "object",
@@ -101,7 +101,7 @@ def build(save, state, meta, rng, location=None, seeds=()):
     msgs = [{"role": "system", "content": SCENE_PROMPT.format(
                 world=meta["title"], location=location, desc=desc,
                 must=", ".join(f"{c['name']} ({c['text'][:80]})" for c in res) or "(none)",
-                player=f"{p['name']}, a {p['race']}", trade="yes" if trade else "no")},
+                player=f"{p['name']}, a {ui.kind_text(p)}", trade="yes" if trade else "no")},
             {"role": "user", "content": "Write the scene."}]
     raw = llm.json_chat(msgs, SCENE_SCHEMA, temperature=0.4) or {}
     allowed = {c["name"].lower() for c in res}
