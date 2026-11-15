@@ -1,4 +1,4 @@
-# SGM: Saga GameMaster (v0.9)
+# SGM: Saga GameMaster (v0.10)
 
 A local text adventure for anime worlds. Python owns the truth (dice, inventory, quests, the scene,
 the world clock). The model only reads your input and describes what the engine already decided.
@@ -21,6 +21,10 @@ In the app: numbered choices are menus (arrow keys, Enter), type `/` for command
 Esc closes suggestions / shows the story instantly / jumps back to the latest, PgUp/PgDn scroll,
 F2 (or /settings) changes the model, context and temperature while you play, ctrl+q quits. Hold Shift while dragging to select text (or set SGM_MOUSE=off).
 
+The app's colors follow your active Omarchy theme and change with it while the game runs (the welcome
+box says which theme it is following). Without Omarchy it uses its own colors; SGM_THEME=classic keeps
+those on purpose.
+
 ## How the game stays honest
 - Your text is read as one action. Fragments ("sword") are refused and cost nothing.
 - You can only take what is visible, use what you carry, talk to or attack who is present, and
@@ -39,7 +43,7 @@ F2 (or /settings) changes the model, context and temperature while you play, ctr
 
 ## Settings (~/.config/sgm/env)
 SGM_MODEL, SGM_DIRECTOR_MODEL, SGM_NUM_CTX (12288), SGM_TEMP (0.8), SGM_AUDIT (rules|strict|names|off), SGM_DEBUG=1 (per-turn log),
-SGM_TYPEWRITER=off, SGM_TYPE_SPEED (450), SGM_MOUSE=off.
+SGM_TYPEWRITER=off, SGM_TYPE_SPEED (450), SGM_MOUSE=off, SGM_THEME=classic (SGM's own colors, not the Omarchy theme's).
 
 ## Tests
     uv run python -m unittest discover -s tests -b       # offline: no Ollama, no internet

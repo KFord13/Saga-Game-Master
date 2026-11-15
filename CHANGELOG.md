@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0
+App: your Omarchy theme
+- The app's colors follow the active Omarchy theme (its colors.toml in ~/.local/state/omarchy/current/theme)
+  and change with it while the game runs, lines already on screen included. The welcome box says which
+  theme it follows. No Omarchy theme: SGM's own colors, as before. SGM_THEME=classic keeps those on purpose.
+- Every color is a role now (accent, good, warn, bad, dialogue, thought, advisor, dim text, surfaces), built
+  from the theme. Colors used for text are moved toward the theme's foreground until they can be read on its
+  background. In a theme of grays (Ash, Vantablack, White), what must stand out is brighter instead of a
+  different hue: your choice in a menu, spoken words, the advisor, a good roll, a full HP bar.
+- Light themes work: the app picks the light or dark variant from the theme's background.
+- Fixed: the app asked Textual for a theme name that Textual 8 no longer has, so it painted its own dark
+  gray background instead of the terminal's. It only matched by luck on a theme with the same gray (Ash).
+  The terminal's own background and text color are used again, on every theme.
+- The version shown in the app comes from pyproject.toml, so there is one place to change it.
+
 ## 0.9.0
 Story cards (Tensura)
 - Merged the "Anime World: That Time I Got Reincarnated As A Slime" AI Dungeon export into the

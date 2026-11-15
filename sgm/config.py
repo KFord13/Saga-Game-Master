@@ -2,10 +2,14 @@
 import os
 import re
 import shutil
+import tomllib
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-VERSION = "0.9.0"
+try:   # one place to change the version: pyproject.toml (the app header, the welcome box and the wiki client read it here)
+    VERSION = tomllib.loads((PROJECT_DIR / "pyproject.toml").read_text())["project"]["version"]
+except (OSError, KeyError, tomllib.TOMLDecodeError):
+    VERSION = "unknown"
 
 # Run `ollama list` and put the exact model name here (or export SGM_MODEL).
 MODEL = os.environ.get("SGM_MODEL") or os.environ.get("SAGA_MODEL") or "qwen3:8b"
@@ -130,5 +134,9 @@ def save_settings(path=None):
 
 
 # The app (tui.py)
+# Colors: "omarchy" follows the active Omarchy theme (SGM's own palette when there is none); "classic"
+# always uses SGM's own palette. THEME_FILE is where Omarchy keeps the active theme's colors.
+THEME = os.environ.get("SGM_THEME", "omarchy")
+THEME_FILE = Path(os.environ.get("SGM_THEME_FILE", Path.home() / ".local/state/omarchy/current/theme/colors.toml"))
 TYPEWRITER = os.environ.get("SGM_TYPEWRITER", "on") == "on"
 TYPE_SPEED = int(os.environ.get("SGM_TYPE_SPEED", "450"))     # characters per second

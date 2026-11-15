@@ -16,6 +16,7 @@ export SGM_MODEL="hf.co/LatitudeGames/Wayfarer-12B-GGUF:Q3_K_M"
 # export SGM_DEBUG=1          # write ~/.local/share/sgm/debug.jsonl
 # export SGM_TYPEWRITER=off   # show the story instantly instead of typing it out
 # export SGM_MOUSE=off        # off lets your terminal select text normally
+# export SGM_THEME=classic    # SGM's own colors instead of following your Omarchy theme
 ENVEOF
 echo "Created $CONF/env (edit it to change the model or other settings)."
 fi

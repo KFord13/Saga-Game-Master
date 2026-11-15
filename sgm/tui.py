@@ -21,39 +21,51 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Select, Static
 
-from . import config, ui, world
+from . import config, theme, ui, world
+from .theme import blend
 
-ACCENT, VIOLET, BLUE, GREEN, YELLOW, RED, CYAN = "#d97757", "#c678dd", "#61afef", "#98c379", "#e5c07b", "#e06c75", "#56b6c2"
-DIM, FAINT, BAR_BG = "#8a8a8a", "#5c5c5c", "#262626"
-TAG_COLORS = {
-    "ATTACK": RED, "COUNTER": RED, "THREAT": RED, "ENCOUNTER": YELLOW, "CHECK": YELLOW, "SEARCH": YELLOW,
-    "RESULT": "#abb2bf", "LOOT": GREEN, "TAKE": GREEN, "DROP": GREEN, "USE": GREEN, "XP": GREEN, "LEVEL UP": GREEN,
-    "BUY": YELLOW, "SELL": YELLOW, "TRADE": YELLOW,
-    "TRAVEL": BLUE, "REST": BLUE, "TALK": BLUE, "HELP": BLUE, "LOOK": BLUE, "SCENE": BLUE, "ACTION": BLUE,
-    "QUEST": CYAN, "QUEST COMPLETE": CYAN, "WORLD VOICE": VIOLET, "WORLD": VIOLET, "ENGINE": YELLOW,
-    "INSIGHT": CYAN, "SKILL": VIOLET, "THOUGHT": "#b392d6", "PARTY": GREEN, "ALLY": GREEN,
-    "EQUIP": GREEN, "DEFEND": BLUE, "ESCAPE": YELLOW,
+# The color roles (theme.py lists them). These are NOT constants: set_palette() rebinds them when the
+# theme changes. Everything here reads them when it draws, so what is drawn afterwards has the new colors.
+ACCENT = HILITE = VIOLET = BLUE = GREEN = YELLOW = RED = CYAN = DIALOGUE = ADVISOR = THOUGHT = ""
+BRIGHT = TEXT = SOFT = DIM = HINT = FAINT = PANEL = BAR_BG = TRACK = LINE = BORDER = ""
+TAG_ROLES = {
+    "ATTACK": "RED", "COUNTER": "RED", "THREAT": "RED", "ENCOUNTER": "YELLOW", "CHECK": "YELLOW", "SEARCH": "YELLOW",
+    "RESULT": "SOFT", "LOOT": "GREEN", "TAKE": "GREEN", "DROP": "GREEN", "USE": "GREEN", "XP": "GREEN", "LEVEL UP": "GREEN",
+    "BUY": "YELLOW", "SELL": "YELLOW", "TRADE": "YELLOW",
+    "TRAVEL": "BLUE", "REST": "BLUE", "TALK": "BLUE", "HELP": "BLUE", "LOOK": "BLUE", "SCENE": "BLUE", "ACTION": "BLUE",
+    "QUEST": "CYAN", "QUEST COMPLETE": "CYAN", "WORLD VOICE": "VIOLET", "WORLD": "VIOLET", "ENGINE": "YELLOW",
+    "INSIGHT": "CYAN", "SKILL": "VIOLET", "THOUGHT": "THOUGHT", "PARTY": "GREEN", "ALLY": "GREEN",
+    "EQUIP": "GREEN", "DEFEND": "BLUE", "ESCAPE": "YELLOW",
 }
+TAG_COLORS = {}
+
+
+def set_palette(p):
+    """Switch every color role at once: the active theme's palette, or theme.CLASSIC."""
+    globals().update(p)
+    TAG_COLORS.update({tag: p[role] for tag, role in TAG_ROLES.items()})
+
+
+set_palette(theme.CLASSIC)
 GOOD = re.compile(r"\b(?:NATURAL 20, CRITICAL SUCCESS|CRITICAL HIT|SUCCESS|HIT|DEFEATED)\b")   # roll outcomes, colored
 BAD = re.compile(r"\b(?:NATURAL 1, CRITICAL FAILURE|FAILURE|MISS|FALLEN)\b")
 ODDS = re.compile(r"\d+% (?:chance|to hit)")
 OPTION = re.compile(r"^\s*(\d+|[a-zA-Z]|Enter)\) (.+)$")    # "0) Goblin", "q) quit", "Enter) skip": a menu line
 MENU_ROWS = 9
-DIALOGUE, ADVISOR = "#e6c99a", f"italic {CYAN}"     # people speaking, and an advisor skill's 《 》 words
-THOUGHT = "#b392d6"                                  # an NPC's private thought
 THOUGHT_LINE = re.compile(r"^\((.+?) thinks?: (.+?)\)?\s*$")
 PAUSES = {".": 6, "!": 6, "?": 6, "…": 6, "》": 6, ";": 3, ":": 3, ",": 2, "▸": 5}   # typewriter beats, in ticks
 HP_ANIM_SECONDS = 1.2
-EVENTS = [   # big moments get a banner: (pattern, make(match) -> (title, subtitle, color), shown before the story)
-    (re.compile(r"^\[TRAVEL\] .+ goes to (.+) \(\d+h"), lambda m: (m.group(1).upper(), "", BLUE), True),
-    (re.compile(r"^\[LEVEL UP\] .+ is now level (\d+)"), lambda m: ("LEVEL UP", f"level {m.group(1)}", GREEN), False),
-    (re.compile(r"^\[WORLD VOICE\] Evolution complete\. Race: .+ -> (.+)\.$"), lambda m: ("EVOLUTION", m.group(1), VIOLET), False),
-    (re.compile(r"^\[WORLD VOICE\] Rank increased to (.+)\.$"), lambda m: ("RANK UP", m.group(1), VIOLET), False),
-    (re.compile(r"^\[QUEST\] New quest: '(.+?)'"), lambda m: ("NEW QUEST", m.group(1), CYAN), False),
-    (re.compile(r"^\[QUEST COMPLETE\] '(.+?)'"), lambda m: ("QUEST COMPLETE", m.group(1), CYAN), False),
-    (re.compile(r"^\[RESULT\] (.+) is DEFEATED\.$"), lambda m: ("VICTORY", f"{m.group(1)} is defeated", YELLOW), False),
-    (re.compile(r"^\[RESULT\] .+ has FALLEN\.$"), lambda m: ("YOU HAVE FALLEN", "/undo rewinds the last turn", RED), False),
-    (re.compile(r"^\[PARTY\] (.+) joins you"), lambda m: ("NEW COMPANION", m.group(1), GREEN), False),
+THEME_CHECK_SECONDS = 2.0     # how often the app looks whether the Omarchy theme changed
+EVENTS = [   # big moments get a banner: (pattern, make(match) -> (title, subtitle, color role), shown before the story)
+    (re.compile(r"^\[TRAVEL\] .+ goes to (.+) \(\d+h"), lambda m: (m.group(1).upper(), "", "BLUE"), True),
+    (re.compile(r"^\[LEVEL UP\] .+ is now level (\d+)"), lambda m: ("LEVEL UP", f"level {m.group(1)}", "GREEN"), False),
+    (re.compile(r"^\[WORLD VOICE\] Evolution complete\. Race: .+ -> (.+)\.$"), lambda m: ("EVOLUTION", m.group(1), "VIOLET"), False),
+    (re.compile(r"^\[WORLD VOICE\] Rank increased to (.+)\.$"), lambda m: ("RANK UP", m.group(1), "VIOLET"), False),
+    (re.compile(r"^\[QUEST\] New quest: '(.+?)'"), lambda m: ("NEW QUEST", m.group(1), "CYAN"), False),
+    (re.compile(r"^\[QUEST COMPLETE\] '(.+?)'"), lambda m: ("QUEST COMPLETE", m.group(1), "CYAN"), False),
+    (re.compile(r"^\[RESULT\] (.+) is DEFEATED\.$"), lambda m: ("VICTORY", f"{m.group(1)} is defeated", "YELLOW"), False),
+    (re.compile(r"^\[RESULT\] .+ has FALLEN\.$"), lambda m: ("YOU HAVE FALLEN", "/undo rewinds the last turn", "RED"), False),
+    (re.compile(r"^\[PARTY\] (.+) joins you"), lambda m: ("NEW COMPANION", m.group(1), "GREEN"), False),
 ]
 FLAVOR = {
     "Loading the model": "Waking the model", "Reading your action": "Interpreting your intent",
@@ -102,7 +114,7 @@ def type_step(text, shown, step):
 
 
 def event_banners(lines):
-    """The banners a turn earns, as (title, subtitle, color, before_story)."""
+    """The banners a turn earns, as (title, subtitle, color role, before_story)."""
     out = []
     for line in lines:
         for rx, make, before in EVENTS:
@@ -112,12 +124,19 @@ def event_banners(lines):
     return out[:3]
 
 
-def glow(text, color, at, spread=4, to="#ffffff", t=None):
+def themed(make, **kw):
+    """A Static that the app can draw again when the theme changes: make() builds its content."""
+    w = Static(make(), **kw)
+    w.make = make
+    return w
+
+
+def glow(text, color, at, spread=4, to=None, t=None):
     """Text in one color with a bright highlight centered on character `at` (a shimmer, frame by frame)."""
     t = t if t is not None else Text()
     for i, ch in enumerate(text):
         g = max(0.0, 1 - abs(i - at) / spread) if at is not None else 0.0
-        t.append(ch, style=f"bold {blend(color, to, g * 0.85)}")
+        t.append(ch, style=f"bold {blend(color, to or BRIGHT, g * 0.85)}")
     return t
 
 
@@ -146,12 +165,6 @@ def banner_text(title, subtitle, color, glow_at=None):
     if subtitle:
         t.append("\n" + subtitle, style=DIM)
     return t
-
-
-def blend(c1, c2, t):
-    a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
-    b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
-    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
 
 
 def commands():
@@ -253,39 +266,47 @@ class SGMApp(App):
         Binding("pagedown", "page_down", show=False),
         Binding("f2", "settings", show=False, priority=True),
     ]
-    CSS = f"""
-    Screen {{ layout: vertical; }}
-    #status {{ height: auto; max-height: 2; padding: 0 1; background: #1c1c1c; }}
-    #log {{ height: 1fr; padding: 0 1; scrollbar-size-vertical: 0; scrollbar-size-horizontal: 0; }}
-    .row {{ height: auto; width: 100%; }}
-    .gap {{ margin-top: 1; }}
-    .marker {{ width: 2; height: auto; }}
-    .body {{ width: 1fr; height: auto; }}
-    .sys {{ color: {DIM}; height: auto; width: 100%; }}
-    .echo {{ background: {BAR_BG}; height: auto; width: 100%; padding: 0 1; }}
-    .engine {{ margin-top: 1; }}
-    .engine .marker {{ width: 4; }}
-    .rule {{ height: 1; width: 100%; margin-top: 1; overflow: hidden; }}
-    .banner {{ height: auto; width: 100%; }}
-    .event {{ height: auto; width: 100%; margin-top: 1; text-align: center; }}
-    .boot {{ height: auto; width: 100%; margin-bottom: 1; border: round #444444; padding: 0 1; }}
-    #suggest {{ display: none; height: auto; max-height: 10; padding: 0 2; background: #1a1a1a; }}
-    #menu {{ display: none; height: auto; border: round {ACCENT}; border-title-color: {ACCENT}; border-title-style: bold;
-             border-subtitle-color: {DIM}; padding: 0 1; margin: 0 1; }}
-    #activity {{ height: 1; padding: 0 2; }}
-    #entry {{ border: round #555555; background: transparent; padding: 0 1; height: 3; width: 100%; }}
-    #entry:focus {{ border: round {ACCENT}; }}
-    #settings {{ display: none; height: auto; border: round {ACCENT}; padding: 0 1; margin: 0 1; }}
-    #settings .srow {{ height: auto; width: 100%; }}
-    #settings .slabel {{ width: 18; padding: 1 0 0 0; color: {DIM}; }}
-    #settings Select, #settings Input {{ width: 1fr; }}
-    #settings Button {{ margin: 0 1 0 0; }}
-    #footer {{ height: 1; padding: 0 2; }}
-    #keys {{ width: 1fr; color: #666666; }}
-    #meta {{ width: auto; color: #666666; }}
+    # The $sgm-... colors are the roles in theme.py (get_css_variables below), so they follow the theme.
+    CSS = """
+    Screen { layout: vertical; }
+    #status { height: auto; max-height: 2; padding: 0 1; background: $sgm-panel; }
+    #log { height: 1fr; padding: 0 1; scrollbar-size-vertical: 0; scrollbar-size-horizontal: 0; }
+    .row { height: auto; width: 100%; }
+    .gap { margin-top: 1; }
+    .marker { width: 2; height: auto; }
+    .dot { color: $sgm-accent; }
+    .spark { color: $sgm-violet; }
+    .body { width: 1fr; height: auto; }
+    .sys { color: $sgm-dim; height: auto; width: 100%; }
+    .echo { background: $sgm-bar-bg; height: auto; width: 100%; padding: 0 1; }
+    .engine { margin-top: 1; }
+    .engine .marker { width: 4; color: $sgm-dim; }
+    .rule { height: 1; width: 100%; margin-top: 1; overflow: hidden; }
+    .banner { height: auto; width: 100%; }
+    .event { height: auto; width: 100%; margin-top: 1; text-align: center; }
+    .boot { height: auto; width: 100%; margin-bottom: 1; border: round $sgm-line; border-title-color: $sgm-accent;
+            border-title-style: bold; padding: 0 1; }
+    #suggest { display: none; height: auto; max-height: 10; padding: 0 2; background: $sgm-panel; }
+    #menu { display: none; height: auto; border: round $sgm-accent; border-title-color: $sgm-accent; border-title-style: bold;
+            border-subtitle-color: $sgm-dim; padding: 0 1; margin: 0 1; }
+    #activity { height: 1; padding: 0 2; }
+    #entry { border: round $sgm-border; background: transparent; padding: 0 1; height: 3; width: 100%; }
+    #entry:focus { border: round $sgm-accent; }
+    #settings { display: none; height: auto; border: round $sgm-accent; padding: 0 1; margin: 0 1; }
+    #settings .srow { height: auto; width: 100%; }
+    #settings .slabel { width: 18; padding: 1 0 0 0; color: $sgm-dim; }
+    #settings Select, #settings Input { width: 1fr; }
+    #settings Button { margin: 0 1 0 0; }
+    #set_note { color: $sgm-dim; }
+    #footer { height: 1; padding: 0 2; }
+    #keys { width: 1fr; color: $sgm-hint; }
+    #meta { width: auto; color: $sgm-hint; }
     """
 
     def __init__(self, runner=None):
+        self._theme_sig = theme.signature()
+        self.following = theme.load()      # the Omarchy theme's palette, or None: SGM's own colors
+        set_palette(self.following or theme.CLASSIC)
         super().__init__()
         self.runner = runner
         self.answers = queue.Queue()
@@ -326,7 +347,7 @@ class SGMApp(App):
         yield Static("", id="status")
         yield VerticalScroll(id="log")
         with Vertical(id="settings"):
-            yield Static(Text.assemble(("Model settings", "bold"), ("   enter applies · tab next field · esc closes", DIM)))
+            yield themed(lambda: Text.assemble(("Model settings", "bold"), ("   enter applies · tab next field · esc closes", DIM)))
             for label, widget in (("Narrator model", Select([(config.MODEL, config.MODEL)], allow_blank=False, id="set_model")),
                                   ("Director model", Select([("same as narrator", "same")], allow_blank=False, id="set_director")),
                                   ("Context (tokens)", Input(id="set_ctx")), ("Temperature", Input(id="set_temp"))):
@@ -347,18 +368,75 @@ class SGMApp(App):
             yield Static("", id="meta")
 
     def on_mount(self):
-        try:
-            self.theme = "textual-ansi"     # use the terminal's own colors
-        except Exception:
-            pass
-        self.query_one("#status", Static).update(
-            Text.assemble((" SGM", f"bold {ACCENT}"), ("  Saga GameMaster", DIM), (f"  v{config.VERSION}", FAINT)))
+        self._use_terminal_colors()
+        self._draw_header()
         self.query_one("#log").anchor()
         self.query_one("#entry").focus()
         self.set_interval(0.1, self._tick)
         self.set_interval(1 / 30, self._type_tick)
+        self.set_interval(THEME_CHECK_SECONDS, self._theme_tick)
         self._update_footer()
         threading.Thread(target=self._run_game, daemon=True).start()
+
+    # ------------------------------------------------------------ colors that follow the theme
+    def _use_terminal_colors(self):
+        """Let the terminal's own background and text color through (they follow the Omarchy theme by
+        themselves), instead of Textual painting its own. The theme is called ansi-dark / ansi-light in
+        Textual 8 and textual-ansi before that."""
+        for name in ("ansi-light" if theme.contrast(PANEL, "#000000") > theme.contrast(PANEL, "#ffffff") else "ansi-dark",
+                     "textual-ansi"):
+            try:
+                self.theme = name
+                return
+            except Exception:
+                continue
+
+    def get_css_variables(self):
+        """Textual's own variables, plus SGM's color roles as $sgm-accent, $sgm-dim and so on."""
+        v = super().get_css_variables()
+        v.update({"sgm-" + role.lower().replace("_", "-"): globals()[role] for role in theme.CLASSIC if role != "ADVISOR"})
+        return v
+
+    def _theme_tick(self):
+        """Has the Omarchy theme changed? Then take its colors, now."""
+        sig = theme.signature()
+        if sig is None or sig == self._theme_sig:
+            return                          # no file (or Omarchy is in the middle of swapping it): keep what we have
+        pal = theme.load()
+        if pal is None and config.THEME != "classic":
+            return                          # not readable yet: look again on the next tick
+        self._theme_sig = sig
+        self.apply_palette(pal)
+
+    def apply_palette(self, pal):
+        """Use these colors (None: SGM's own) for the styles, for everything already on screen, and for
+        whatever is drawn next."""
+        self.following = pal
+        set_palette(pal or theme.CLASSIC)
+        self._use_terminal_colors()             # a light theme after a dark one, or the other way around
+        self.refresh_css(animate=False)
+        typing = self._typing["body"] if self._typing else None
+        for w in self.query(Static):
+            make = getattr(w, "make", None)
+            if make and w is not typing:
+                w.update(make())
+        if typing is not None:
+            self._typing["styled"] = typing.make()      # the rest of the line types in the new colors
+        if self._status:
+            self._draw_status()
+        else:
+            self._draw_header()
+        self._render_menu()
+        self._render_suggestions()
+
+    def colors_label(self):
+        """Where the colors come from, for the welcome box."""
+        return f"{theme.name()} (follows your Omarchy theme)" if self.following else "classic (SGM's own colors)"
+
+    def _draw_header(self):
+        """The top line before a game is loaded."""
+        self.query_one("#status", Static).update(
+            Text.assemble((" SGM", f"bold {ACCENT}"), ("  Saga GameMaster", DIM), (f"  v{config.VERSION}", FAINT)))
 
     # ------------------------------------------------------------ the game thread
     def post(self, fn, *args):
@@ -394,14 +472,15 @@ class SGMApp(App):
     def _log(self):
         return self.query_one("#log", VerticalScroll)
 
-    def _enqueue(self, widget, type_body=None, type_text=None, after=None, styled=None, speed=None):
-        """Show widgets strictly in order. A widget with type_text types itself out before the next one appears."""
-        self._queue.append((widget, type_body, type_text, after, styled, speed))
+    def _enqueue(self, widget, type_body=None, type_text=None, after=None, style=story_text, speed=None):
+        """Show widgets strictly in order. A widget with type_text types itself out before the next one
+        appears; style(text) colors it."""
+        self._queue.append((widget, type_body, type_text, after, style, speed))
         self._pump()
 
     def _pump(self):
         while self._queue and self._typing is None:
-            widget, body, text, after, styled, speed = self._queue.popleft()
+            widget, body, text, after, style, speed = self._queue.popleft()
             self._drop_live()
             self._log().mount(widget)
             try:
@@ -411,12 +490,13 @@ class SGMApp(App):
                 pass
             if after:
                 after()
-            styled = styled if styled is not None else story_text(text) if text is not None else None
-            if text is not None and self.typewriter and not self._skip:
-                self._typing = {"body": body, "text": text, "styled": styled, "shown": 0, "hold": 0,
-                                "speed": speed or speed_for(text)}
-            elif text is not None:
-                body.update(styled)
+            if text is not None:
+                body.make = lambda style=style, text=text: style(text)     # drawn again when the theme changes
+                if self.typewriter and not self._skip:
+                    self._typing = {"body": body, "text": text, "styled": body.make(), "shown": 0, "hold": 0,
+                                    "speed": speed or speed_for(text)}
+                else:
+                    body.update(body.make())
         if not self._queue and self._typing is None:
             self._skip = False
 
@@ -451,12 +531,14 @@ class SGMApp(App):
     # ------------------------------------------------------------ drawing (app thread only)
     def show_banner(self, art, caption):
         lines = art.split("\n")
-        t = Text()
-        for i, line in enumerate(lines):
-            t.append(line + ("\n" if i < len(lines) - 1 else ""), style=f"bold {blend(ACCENT, VIOLET, i / max(1, len(lines) - 1))}")
-        self._enqueue(Static(t, classes="banner"))
-        boot = Text()
-        boot.append(caption + f"   v{config.VERSION}\n\n", style=DIM)
+
+        def logo():
+            t = Text()
+            for i, line in enumerate(lines):
+                t.append(line + ("\n" if i < len(lines) - 1 else ""),
+                         style=f"bold {blend(ACCENT, VIOLET, i / max(1, len(lines) - 1))}")
+            return t
+        self._enqueue(themed(logo, classes="banner"))
         rows = [("model", config.MODEL), ("context", f"{config.NUM_CTX:,} tokens"), ("audit", config.AUDIT)]
         try:
             for wid in world.list_worlds():
@@ -464,12 +546,17 @@ class SGMApp(App):
                 rows.append(("world", f"{meta['title']}  ({len(cards)} story cards)"))
         except Exception:
             pass
-        for k, v in rows:
-            boot.append("  ◆ ", style=ACCENT)
-            boot.append(f"{k:<9}", style=DIM)
-            boot.append(f"{v}\n", style="#c8c8c8")
-        box = Static(boot, classes="boot")
-        box.border_title = Text("✻ Welcome", style=f"bold {ACCENT}")
+
+        def boot():
+            t = Text()
+            t.append(caption + f"   v{config.VERSION}\n\n", style=DIM)
+            for k, v in rows + [("colors", self.colors_label())]:
+                t.append("  ◆ ", style=ACCENT)
+                t.append(f"{k:<9}", style=DIM)
+                t.append(f"{v}\n", style=TEXT)
+            return t
+        box = themed(boot, classes="boot")
+        box.border_title = "✻ Welcome"
         self._enqueue(box)
 
     def show_status(self, state, meta):
@@ -481,10 +568,14 @@ class SGMApp(App):
         self._hp_shown, self._status = frac, (state, meta)
         self._draw_status()
         self._refresh_context(state, meta)
-        rule = Text("── ", style=FAINT, no_wrap=True, overflow="crop")
-        rule.append(f"{ui.fmt_clock(state['clock'])} · {state['location']} ", style=DIM)
-        rule.append("─" * 300, style=FAINT)
-        self._enqueue(Static(rule, classes="rule"))
+        where = f"{ui.fmt_clock(state['clock'])} · {state['location']} "
+
+        def rule():
+            t = Text("── ", style=FAINT, no_wrap=True, overflow="crop")
+            t.append(where, style=DIM)
+            t.append("─" * 300, style=FAINT)
+            return t
+        self._enqueue(themed(rule, classes="rule"))
         self.in_turn, self._msg_started, self._new_para = True, False, True
 
     def _draw_status(self):
@@ -499,14 +590,14 @@ class SGMApp(App):
         num_color = blend(a["flash"], hp_color, k) if a else hp_color
         filled = round(frac * 10)
         t = Text(" ")
-        sep = lambda: t.append("  │  ", style="#444444")
+        sep = lambda: t.append("  │  ", style=LINE)
         t.append(p["name"], style="bold")
         t.append(f"  {p['race']} Lv {p['level']}", style=DIM)
         sep()
         t.append("HP ", style=DIM)
         for i in range(filled):
             t.append("━", style=gradient([RED, YELLOW, GREEN], i / 9))
-        t.append("━" * (10 - filled), style="#3a3a3a")
+        t.append("━" * (10 - filled), style=TRACK)
         t.append(f" {p['hp']}/{p['max_hp']}", style=f"bold {num_color}" if a else hp_color)
         sep()
         t.append(ui.power_text(meta, p), style=VIOLET)
@@ -553,12 +644,12 @@ class SGMApp(App):
         self.in_turn = False
         if lines:
             self.transcript.append("\n".join(lines))
-            body = Static(self._engine_text(lines, scramble=self.typewriter), classes="body")
-            row = Horizontal(Static(Text("  ⎿", style=DIM), classes="marker"), body, classes="row engine")
+            body = themed(lambda: self._engine_text(lines), classes="body")
+            row = Horizontal(Static("  ⎿", classes="marker"), body, classes="row engine")
             has_dice = any(DICE.search(l) for l in lines)
             after = (lambda: self._roll_dice(body, lines)) if has_dice and self.typewriter else None
-            if not has_dice or not self.typewriter:
-                body.update(self._engine_text(lines))
+            if after:
+                body.update(self._engine_text(lines, scramble=True))     # the dice are still rolling
             self._enqueue(row, after=after)
         banners = event_banners(lines)
         for b in banners:
@@ -570,8 +661,9 @@ class SGMApp(App):
             if not b[3]:
                 self._banner(*b[:3])
 
-    def _banner(self, title, subtitle, color):
-        widget = Static(banner_text(title, subtitle, color), classes="event")
+    def _banner(self, title, subtitle, role):
+        color = lambda: globals()[role]          # the role's color now, so an old banner follows a new theme
+        widget = themed(lambda: banner_text(title, subtitle, color()), classes="event")
         width = len(title) + 8
 
         def shimmer():
@@ -580,15 +672,15 @@ class SGMApp(App):
             def step():
                 frame["n"] += 1
                 done = frame["n"] >= width + 8
-                widget.update(banner_text(title, subtitle, color, None if done else frame["n"] - 4))
+                widget.update(banner_text(title, subtitle, color(), None if done else frame["n"] - 4))
             self.set_interval(0.04, step, repeat=width + 8)
         self._enqueue(widget, after=shimmer if self.typewriter else None)
 
     def show_thought(self, text):
         """How the game read what you typed: its thought process, shown before anything is decided."""
         body = Static(Text(""), classes="body")
-        self._enqueue(Horizontal(Static(Text("✧", style=VIOLET), classes="marker"), body, classes="row"),
-                      type_body=body, type_text=text, styled=Text(text, style=f"italic {blend(VIOLET, DIM, 0.45)}"),
+        self._enqueue(Horizontal(Static("✧", classes="marker spark"), body, classes="row"),
+                      type_body=body, type_text=text, style=lambda s: Text(s, style=f"italic {blend(VIOLET, DIM, 0.45)}"),
                       speed=1.6)
 
     def _roll_dice(self, body, lines):
@@ -621,16 +713,15 @@ class SGMApp(App):
                 self._new_para = True
                 return
             first = not self._msg_started
-            marker = Text("●", style=ACCENT) if first else Text(" ")
             classes = "row" + (" gap" if (self._new_para and not first) or first else "")
             self._msg_started, self._new_para = True, False
             body = Static(Text(""), classes="body")
-            self._enqueue(Horizontal(Static(marker, classes="marker"), body, classes=classes),
+            self._enqueue(Horizontal(Static("●" if first else " ", classes="marker dot"), body, classes=classes),
                           type_body=body, type_text=line)
         else:
             if line.strip():
                 self._last_sys = line.strip()
-            self._enqueue(Static(Text(line if line.strip() else " ", style=DIM), classes="sys"))
+            self._enqueue(Static(Text(line if line.strip() else " "), classes="sys"))
 
     def _flush_opts(self):
         opts, self._opts = self._opts, []
@@ -642,9 +733,9 @@ class SGMApp(App):
         if self._queue or self._typing:
             return
         if self._live is None:
-            marker = Text("●", style=ACCENT) if not self._msg_started else Text(" ")
             self._live_body = Static(story_text(text), classes="body")
-            self._live = Horizontal(Static(marker, classes="marker"), self._live_body, classes="row")
+            self._live = Horizontal(Static(" " if self._msg_started else "●", classes="marker dot"), self._live_body,
+                                    classes="row")
             self._log().mount(self._live)
         else:
             self._live_body.update(story_text(text))
@@ -783,7 +874,7 @@ class SGMApp(App):
                 t.append("\n")
             chosen = i == self.sel
             t.append("❯ " if chosen else "  ", style=ACCENT)
-            t.append(f"{s.strip():<{width}}", style=f"bold {ACCENT}" if chosen else "#c8c8c8")
+            t.append(f"{s.strip():<{width}}", style=f"bold {HILITE}" if chosen else TEXT)
             t.append(d, style=DIM)
         box.update(t)
         box.styles.display = "block"
@@ -810,8 +901,8 @@ class SGMApp(App):
             chosen = i == sel
             t.append("❯ " if chosen else "  ", style=f"bold {ACCENT}")
             t.append(f"{'' if key == 'Enter' else key + '.':>4} ", style=ACCENT if chosen else FAINT)
-            t.append(f"{label:<{width}}", style=f"bold {ACCENT}" if chosen else "#d0d0d0")
-            t.append(desc, style=blend(ACCENT, DIM, 0.5) if chosen else DIM)
+            t.append(f"{label:<{width}}", style=f"bold {HILITE}" if chosen else TEXT)
+            t.append(desc, style=blend(HILITE, DIM, 0.5) if chosen else DIM)
             t.append("\n")
         rest = len(opts) - top - MENU_ROWS
         if rest > 0:
@@ -881,8 +972,9 @@ class SGMApp(App):
         self.hist_i = len(self.history)
         self.transcript.append("> " + text)
         if self.prompt_text and self.prompt_text not in MAIN_PROMPTS and not menu:   # a menu's title is already shown
-            self._enqueue(Static(Text(self.prompt_text, style=DIM), classes="sys gap"))
-        echo = Static(Text.assemble(("❯ ", ACCENT), shown or text),
+            self._enqueue(Static(Text(self.prompt_text), classes="sys gap"))
+        said = shown or text
+        echo = themed(lambda: Text.assemble(("❯ ", ACCENT), said),
                       classes="echo" + ("" if self.prompt_text not in MAIN_PROMPTS else " gap"))
         self._enqueue(echo)
         self._log().anchor()
@@ -916,7 +1008,7 @@ class SGMApp(App):
             secs = int(time.time() - self.busy_since)
             label = FLAVOR.get(self.activity_label, self.activity_label) + "…"
             t = Text.assemble((frame + " ", ACCENT))
-            glow(label, ACCENT, shimmer_at(label, time.time()), to="#ffe2cf", t=t)
+            glow(label, ACCENT, shimmer_at(label, time.time()), to=blend(ACCENT, BRIGHT, 0.75), t=t)
             t.append(f" {secs}s", style=DIM)
             p = self.prog
             if p["label"] and p["cap"]:
@@ -928,7 +1020,7 @@ class SGMApp(App):
                     t.append("   ")
                     for i in range(filled):
                         t.append("━", style=gradient([ACCENT, VIOLET], i / 11))
-                    t.append("━" * (12 - filled), style="#3a3a3a")
+                    t.append("━" * (12 - filled), style=TRACK)
                     t.append(f"  {p['tokens']} tokens · {p['tokens'] / elapsed:.0f} tok/s", style=DIM)
             self.activity_text = t.plain
             act.update(t)
@@ -1011,8 +1103,7 @@ class SGMApp(App):
         self.query_one("#set_temp", Input).value = str(config.NARRATOR_OPTIONS["temperature"])
         self.query_one("#set_note", Static).update(Text(
             "Changes apply from the next model call. On an 8 GB GPU, more than 8,192 tokens of context needs "
-            "scripts/ollama-tune.sh." + ("" if installed else "  (Ollama did not answer: only the current models are listed.)"),
-            style=DIM))
+            "scripts/ollama-tune.sh." + ("" if installed else "  (Ollama did not answer: only the current models are listed.)")))
         self.query_one("#settings").display = True
         self.query_one("#set_model", Select).focus()
 

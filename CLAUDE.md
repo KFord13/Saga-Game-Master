@@ -40,7 +40,12 @@ result the engine already decided. It never decides what exists or what happened
 - ui.py: plain-terminal output, with a backend hook the app replaces.
 - tui.py: the Textual app. The game runs unchanged in a thread; stdout/stdin are redirected. Display
   goes through one ordered queue (typewriter, dice animation). Autocomplete reads the scene from the
-  status-bar call.
+  status-bar call. No hex colors here: every color is a role (ACCENT, DIM, GREEN...) that set_palette()
+  rebinds, CSS uses them as $sgm-accent etc., and widgets built with themed(make) are redrawn when the
+  theme changes. Textual's theme must be ansi-dark / ansi-light so the terminal's own background shows.
+- theme.py: the color roles. Reads the active Omarchy theme's colors.toml (config.THEME_FILE), builds the
+  roles with a readability check, falls back to CLASSIC. The app polls the file every 2 seconds.
+- The version lives only in pyproject.toml; config.VERSION reads it.
 - db.py: one SQLite file per slot, a full state snapshot per turn (undo/retry).
 - worlds/<id>/world.json (rules) and cards.json (story cards) are user data. Features must be driven by
   world.json settings, never hardcoded to Tensura.

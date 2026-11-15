@@ -13,10 +13,17 @@ shutil.copytree(ROOT / "worlds", TMP / "worlds")
 os.environ.setdefault("SGM_WORLDS_DIR", str(TMP / "worlds"))
 os.environ["SGM_SAVE_DIR"] = str(TMP / "saves")      # never the real saves: this file deletes slots
 os.environ["SGM_DEBUG"] = "0"
+os.environ["SGM_THEME_FILE"] = str(TMP / "omarchy" / "theme" / "colors.toml")   # never this machine's theme
 sys.path.insert(0, str(ROOT))
 
-from sgm import audit, config, db, engine, llm, scene, tui, ui  # noqa: E402
+from sgm import audit, config, db, engine, llm, scene, theme, tui, ui  # noqa: E402
 from textual.widgets import Button  # noqa: E402
+
+# Two Omarchy themes (the colors.toml format): one of grays only, one with colors.
+ASH = ('mode = "dark"\naccent = "#626262"\nbackground = "#121212"\nforeground = "#e0e0e0"\nbright_foreground = "#fafafa"\n'
+       'red = "#8a8a8a"\nyellow = "#9e9e9e"\ngreen = "#767676"\ncyan = "#767676"\nblue = "#626262"\nmagenta = "#8a8a8a"\n')
+NIGHT = ('accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nred = "#f7768e"\nyellow = "#e0af68"\n'
+         'green = "#9ece6a"\ncyan = "#7dcfff"\nblue = "#7aa2f7"\nmagenta = "#bb9af7"\n')
 
 CAVE = {"summary": "A damp cave with a low ceiling.", "features": ["stone walls"],
         "items": [{"name": "flat stone", "desc": "a smooth stone", "hidden": False}],
@@ -138,7 +145,7 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
                  "[RESULT] a wolf is DEFEATED.", "[LEVEL UP] Vine is now level 2 (+5 max HP).",
                  "[WORLD VOICE] Rank increased to D."]
         got = tui.event_banners(lines)
-        self.assertEqual(got[0], ("KINGDOM OF BLUMUND", "", tui.BLUE, True))           # shown before the story
+        self.assertEqual(got[0], ("KINGDOM OF BLUMUND", "", "BLUE", True))             # shown before the story, in the BLUE role
         self.assertEqual([g[0] for g in got[1:]], ["VICTORY", "LEVEL UP"])              # at most three
         self.assertEqual(tui.event_banners(["[LOOK] The character takes in their surroundings."]), [])
         plain = tui.banner_text("LEVEL UP", "level 2", tui.GREEN)
@@ -359,6 +366,90 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first("def"), ["defend"])
         self.assertEqual(first("equ"), ["equip the iron sword"])
         self.assertEqual(first("uneq"), ["unequip the leather armor"])
+
+    # ---------------- v0.10: the colors follow the Omarchy theme ----------------
+    def use_theme(self, text):
+        """Write an Omarchy theme where the app looks for one; put everything back after the test."""
+        config.THEME_FILE.parent.mkdir(parents=True, exist_ok=True)
+        config.THEME_FILE.write_text(text)
+        (config.THEME_FILE.parent.parent / "theme.name").write_text("tokyo-night\n")
+        self.addCleanup(tui.set_palette, theme.CLASSIC)
+        self.addCleanup(shutil.rmtree, config.THEME_FILE.parent.parent, True)
+
+    def test_without_a_theme_the_colors_are_sgms_own(self):
+        self.assertIsNone(theme.load())                                        # no Omarchy theme on this "machine"
+        app = tui.SGMApp(lambda: None)
+        self.assertEqual((tui.ACCENT, tui.DIM, tui.DIALOGUE), ("#d97757", "#8a8a8a", "#e6c99a"))    # as before 0.10
+        self.assertIn("classic", app.colors_label())
+        self.use_theme(NIGHT)
+        self.assertEqual(theme.load()["ACCENT"], "#7aa2f7")
+        saved, config.THEME = config.THEME, "classic"                          # SGM_THEME=classic: never follow
+        try:
+            self.assertIsNone(theme.load())
+        finally:
+            config.THEME = saved
+
+    def test_theme_colors_become_roles_you_can_read(self):
+        self.use_theme(ASH)
+        p = theme.load()
+        for role in ("ACCENT", "VIOLET", "BLUE", "GREEN", "YELLOW", "RED", "CYAN", "DIALOGUE", "THOUGHT", "DIM", "TEXT"):
+            self.assertGreaterEqual(theme.contrast(p[role], "#121212"), 4.5, role)     # ash's own accent is only 3.1
+        self.assertEqual((p["HILITE"], p["DIALOGUE"], p["ADVISOR"]), ("#fafafa", "#fafafa", "italic #fafafa"))   # grays: brighter
+        self.assertLess(theme.contrast(p["FAINT"], "#121212"), theme.contrast(p["DIM"], "#121212"))
+        self.use_theme(NIGHT)
+        p = theme.load()
+        self.assertEqual((p["ACCENT"], p["HILITE"], p["RED"]), ("#7aa2f7", "#7aa2f7", "#f7768e"))   # readable already: kept
+        self.assertFalse(theme.colorless(p["DIALOGUE"]))
+        self.use_theme('background = "#ffffff"\nforeground = "#000000"\nyellow = "#f9e2af"\naccent = "#1e66f5"\n')   # a light theme
+        p = theme.load()
+        self.assertGreaterEqual(theme.contrast(p["YELLOW"], "#ffffff"), 4.5)           # darkened until it reads
+        self.assertLess(theme.contrast(p["PANEL"], "#ffffff"), 1.3)                     # surfaces stay near the background
+        self.use_theme('color0 = "#000000"\ncolor7 = "#eeeeee"\ncolor1 = "#ff5555"\n')          # an old theme: only ANSI names
+        c = theme.read_colors(config.THEME_FILE)
+        self.assertEqual((c["background"], c["foreground"], c["red"]), ("#000000", "#eeeeee", "#ff5555"))
+        self.assertEqual(theme.load()["ACCENT"], "#eeeeee")                             # no accent named: the foreground
+        self.use_theme("this is not a theme\n")
+        self.assertIsNone(theme.load())
+
+    async def test_the_app_follows_a_theme_change_while_it_runs(self):
+        self.use_theme(ASH)
+        app = tui.SGMApp(runner=lambda: input("> "))
+        app.typewriter = False
+        async with app.run_test(size=(90, 30)) as pilot:
+            self.assertEqual(tui.HILITE, "#fafafa")
+            self.assertIn("Tokyo Night (follows your Omarchy theme)", app.colors_label())
+            app._render_line('She says "Welcome!"', story=True)
+            await pilot.pause(0.1)
+            body = list(app.query(".body"))[-1]
+            self.assertEqual(str(body.content.spans[0].style), "#fafafa")
+            entry_border = lambda: app.query_one("#entry").styles.border_top[1].hex.lower()
+            self.assertEqual(entry_border(), tui.ACCENT)
+            config.THEME_FILE.write_text(NIGHT)                    # the player switches the Omarchy theme
+            app._theme_tick()
+            await pilot.pause(0.1)
+            self.assertEqual(tui.ACCENT, "#7aa2f7")
+            self.assertEqual(str(body.content.spans[0].style), tui.DIALOGUE)       # a line already on screen is redrawn
+            self.assertFalse(theme.colorless(tui.DIALOGUE))
+            self.assertEqual(entry_border(), "#7aa2f7")                              # and so are the styles
+            config.THEME_FILE.unlink()                             # Omarchy swaps the folder: for a moment there is no file
+            app._theme_tick()
+            self.assertEqual(tui.ACCENT, "#7aa2f7")                                  # nothing flickers back
+            await pilot.press("ctrl+q")
+
+    async def test_the_terminals_own_background_shows_and_the_version_is_the_projects(self):
+        import tomllib
+        version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+        self.assertEqual(config.VERSION, version)                  # one place to change it: pyproject.toml
+        app = tui.SGMApp(runner=lambda: input("> "))
+        async with app.run_test(size=(60, 20)) as pilot:
+            self.assertIn(f"v{version}", app.query_one("#status").content.plain)
+            self.assertTrue(app.native_ansi_color)                 # Textual does not paint its own background
+            self.assertEqual(app.theme, "ansi-dark")
+            self.use_theme('background = "#ffffff"\nforeground = "#000000"\n')
+            app._theme_tick()
+            await pilot.pause(0.1)
+            self.assertEqual(app.theme, "ansi-light")              # a light Omarchy theme: the light variant
+            await pilot.press("ctrl+q")
 
     async def test_quit_unblocks_a_waiting_game(self):
         done = []
