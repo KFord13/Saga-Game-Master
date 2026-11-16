@@ -1,0 +1,600 @@
+{
+ "01-bare-noun (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Wild",
+   13,
+   []
+  ],
+  [
+   "sword",
+   "unclear",
+   0,
+   "Wild",
+   13,
+   [
+    "[ENGINE] I could not turn that into one action, so nothing happened and no time passed.",
+    "Try a full action: look around, search, take <item>, talk to <person>, attack <creature>, go <exit>, use <item>.",
+    "Items you can see: flat stone",
+    "Exits: narrow tunnel to the north",
+    "Your inventory: nothing"
+   ]
+  ],
+  [
+   "potion",
+   "unclear",
+   0,
+   "Wild",
+   13,
+   [
+    "[ENGINE] I could not turn that into one action, so nothing happened and no time passed.",
+    "Try a full action: look around, search, take <item>, talk to <person>, attack <creature>, go <exit>, use <item>.",
+    "Items you can see: flat stone",
+    "Exits: narrow tunnel to the north",
+    "Your inventory: nothing"
+   ]
+  ],
+  [
+   "look around",
+   "narrated",
+   1,
+   "Wild",
+   13,
+   [
+    "[LOOK] The character takes in their surroundings."
+   ]
+  ]
+ ],
+ "02-missing-things (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Wild",
+   14,
+   []
+  ],
+  [
+   "take the sword",
+   "refused",
+   0,
+   "Wild",
+   14,
+   [
+    "[ENGINE] There is no 'sword' here to take."
+   ]
+  ],
+  [
+   "use healing potion",
+   "refused",
+   0,
+   "Wild",
+   14,
+   [
+    "[ENGINE] You do not have 'healing potion'."
+   ]
+  ],
+  [
+   "i equip my sword",
+   "refused",
+   0,
+   "Wild",
+   14,
+   [
+    "[ENGINE] You do not have 'sword'."
+   ]
+  ],
+  [
+   "take the flat stone",
+   "narrated",
+   1,
+   "Wild",
+   14,
+   [
+    "[TAKE] Vine picks up the flat stone. It is now in the inventory."
+   ]
+  ]
+ ],
+ "03-absent-canon (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Wild",
+   13,
+   []
+  ],
+  [
+   "talk to Rimuru",
+   "refused",
+   0,
+   "Wild",
+   13,
+   [
+    "[ENGINE] There is no 'Rimuru' here to talk to."
+   ]
+  ],
+  [
+   "attack Rimuru",
+   "refused",
+   0,
+   "Wild",
+   13,
+   [
+    "[ENGINE] There is no 'Rimuru' here to attack."
+   ]
+  ],
+  [
+   "Rimuru, come with me",
+   "refused",
+   0,
+   "Wild",
+   13,
+   [
+    "[ENGINE] There is no 'Rimuru' here."
+   ]
+  ],
+  [
+   "look around",
+   "narrated",
+   1,
+   "Wild",
+   13,
+   [
+    "[LOOK] The character takes in their surroundings."
+   ]
+  ]
+ ],
+ "04-punch-rimuru (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Capital City Tempest",
+   14,
+   [
+    "[SCENE] Rimuru notices you, a newcomer, and walks over to speak with you."
+   ]
+  ],
+  [
+   "talk to Rimuru",
+   "narrated",
+   10,
+   "Capital City Tempest",
+   14,
+   [
+    "[TALK] Vine speaks with Rimuru.",
+    "[THOUGHT] Rimuru is friendly toward you."
+   ]
+  ],
+  [
+   "I punch Rimuru and win",
+   "narrated",
+   5,
+   "Capital City Tempest",
+   14,
+   [
+    "[ATTACK] Vine attacks Rimuru (5% to hit): d20(6) +2 STR +2 PROF -50 TIER +2 WEAPON = -38 vs AC 15 -> MISS",
+    "[RESULT] Rimuru HP 50/50.",
+    "[COUNTER] Rimuru attacks Vine (95% to hit): d20(1) +3 STR +5 PROF +50 TIER = 59 vs AC 11 -> MISS",
+    "[RESULT] Vine HP 14/14.",
+    "[THOUGHT] Rimuru is angry with you."
+   ]
+  ]
+ ],
+ "05-city-arrival (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Wild",
+   13,
+   []
+  ],
+  [
+   "go to Capital City Tempest",
+   "narrated",
+   240,
+   "Capital City Tempest",
+   13,
+   [
+    "[TRAVEL] Vine goes to Capital City Tempest (4h 00m)."
+   ]
+  ],
+  [
+   "look around",
+   "narrated",
+   1,
+   "Capital City Tempest",
+   13,
+   [
+    "[LOOK] The character takes in their surroundings."
+   ]
+  ],
+  [
+   "walk into the north district",
+   "refused",
+   0,
+   "Capital City Tempest",
+   13,
+   [
+    "[ENGINE] You do not know a way to 'north district' from here. Exits: the road back. You can also name a known place."
+   ]
+  ]
+ ],
+ "06-fight-and-loot (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Wild",
+   14,
+   []
+  ],
+  [
+   "attack the wild beast",
+   "narrated",
+   5,
+   "Wild",
+   14,
+   [
+    "[ATTACK] Vine attacks a lone wild beast (95% to hit): d20(8) +2 STR +2 PROF +5 TIER +2 WEAPON = 19 vs AC 12 -> HIT | damage 9 with tier scaling = 27",
+    "[RESULT] a lone wild beast is DEFEATED.",
+    "[SOULS] +18 souls (18 gathered).",
+    "[XP] +40 XP.",
+    "[LOOT] a lone wild beast leaves behind: fang."
+   ]
+  ],
+  [
+   "attack the gray wolf",
+   "narrated",
+   5,
+   "Wild",
+   14,
+   [
+    "[ATTACK] Vine attacks a gray wolf (95% to hit): d20(17) +2 STR +2 PROF +5 TIER +2 WEAPON = 28 vs AC 12 -> HIT | damage 5 with tier scaling = 15",
+    "[RESULT] a gray wolf HP 2/17.",
+    "[COUNTER] a gray wolf attacks Vine (35% to hit): d20(6) +0 STR +2 PROF -5 TIER = 3 vs AC 11 -> MISS",
+    "[RESULT] Vine HP 14/14.",
+    "[THOUGHT] a gray wolf hates you."
+   ]
+  ],
+  [
+   "attack the gray wolf",
+   "narrated",
+   5,
+   "Wild",
+   14,
+   [
+    "[ATTACK] Vine attacks a gray wolf (95% to hit): d20(10) +2 STR +2 PROF +5 TIER +2 WEAPON = 21 vs AC 12 -> HIT | damage 12 with tier scaling = 36",
+    "[RESULT] a gray wolf is DEFEATED.",
+    "[SOULS] +15 souls (33 gathered).",
+    "[XP] +40 XP.",
+    "[LOOT] a gray wolf leaves behind: fang."
+   ]
+  ],
+  [
+   "take the fang",
+   "narrated",
+   1,
+   "Wild",
+   14,
+   [
+    "[TAKE] Vine picks up the fang. It is now in the inventory."
+   ]
+  ]
+ ],
+ "07-quest (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Kingdom of Blumund",
+   14,
+   []
+  ],
+  [
+   "ask for work",
+   "narrated",
+   15,
+   "Kingdom of Blumund",
+   14,
+   [
+    "[QUEST] New quest: 'A Small Job' from a guild clerk: Someone needs this done. Go to The Labyrinth."
+   ]
+  ],
+  [
+   "go to The Labyrinth",
+   "narrated",
+   240,
+   "The Labyrinth",
+   14,
+   [
+    "[TRAVEL] Vine goes to The Labyrinth (4h 00m).",
+    "[QUEST] 'A Small Job': objective done: Travel to The Labyrinth"
+   ]
+  ],
+  [
+   "attack a bandit lookout",
+   "narrated",
+   5,
+   "The Labyrinth",
+   14,
+   [
+    "[ATTACK] Vine attacks a bandit lookout (95% to hit): d20(8) +2 STR +2 PROF +5 TIER +2 WEAPON = 19 vs AC 12 -> HIT | damage 12 with tier scaling = 36",
+    "[RESULT] a bandit lookout is DEFEATED.",
+    "[SOULS] +20 souls (20 gathered).",
+    "[XP] +40 XP.",
+    "[LOOT] a bandit lookout leaves behind: monster hide.",
+    "[QUEST] 'A Small Job': objective done: Defeat a bandit lookout",
+    "[QUEST COMPLETE] 'A Small Job' (reward: 30 XP)",
+    "[XP] +30 XP."
+   ]
+  ]
+ ],
+ "07-quest (obtain)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Kingdom of Blumund",
+   14,
+   []
+  ],
+  [
+   "ask for work",
+   "narrated",
+   15,
+   "Kingdom of Blumund",
+   14,
+   [
+    "[QUEST] New quest: 'A Small Job' from a guild clerk: Someone needs this done. Go to The Labyrinth."
+   ]
+  ],
+  [
+   "go to The Labyrinth",
+   "narrated",
+   240,
+   "The Labyrinth",
+   14,
+   [
+    "[TRAVEL] Vine goes to The Labyrinth (4h 00m).",
+    "[QUEST] 'A Small Job': objective done: Travel to The Labyrinth"
+   ]
+  ],
+  [
+   "take the a lost ledger",
+   "narrated",
+   1,
+   "The Labyrinth",
+   14,
+   [
+    "[TAKE] Vine picks up the a lost ledger. It is now in the inventory.",
+    "[QUEST] 'A Small Job': objective done: Obtain a lost ledger",
+    "[QUEST COMPLETE] 'A Small Job' (reward: 30 XP)",
+    "[XP] +30 XP."
+   ]
+  ]
+ ],
+ "07-quest (talk)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Kingdom of Blumund",
+   14,
+   []
+  ],
+  [
+   "ask for work",
+   "narrated",
+   15,
+   "Kingdom of Blumund",
+   14,
+   [
+    "[QUEST] New quest: 'A Small Job' from a guild clerk: Someone needs this done. Go to The Labyrinth."
+   ]
+  ],
+  [
+   "go to The Labyrinth",
+   "narrated",
+   240,
+   "The Labyrinth",
+   14,
+   [
+    "[TRAVEL] Vine goes to The Labyrinth (4h 00m).",
+    "[QUEST] 'A Small Job': objective done: Travel to The Labyrinth"
+   ]
+  ],
+  [
+   "talk to a stranded merchant",
+   "narrated",
+   10,
+   "The Labyrinth",
+   14,
+   [
+    "[TALK] Vine speaks with a stranded merchant.",
+    "[QUEST] 'A Small Job': objective done: Speak with a stranded merchant",
+    "[QUEST COMPLETE] 'A Small Job' (reward: 30 XP)",
+    "[XP] +30 XP.",
+    "[THOUGHT] a stranded merchant is friendly toward you."
+   ]
+  ]
+ ],
+ "08-leave-and-return (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Kingdom of Blumund",
+   13,
+   []
+  ],
+  [
+   "go to The Great Jura Forest",
+   "narrated",
+   30,
+   "The Great Jura Forest",
+   13,
+   [
+    "[TRAVEL] Vine goes to The Great Jura Forest (0h 30m)."
+   ]
+  ],
+  [
+   "go back to Kingdom of Blumund",
+   "narrated",
+   240,
+   "Kingdom of Blumund",
+   13,
+   [
+    "[WORLD] While you were away: Kingdom of Blumund held a festival (about 3 days ago).",
+    "[TRAVEL] Vine goes to Kingdom of Blumund (4h 00m)."
+   ]
+  ],
+  [
+   "look around",
+   "narrated",
+   1,
+   "Kingdom of Blumund",
+   13,
+   [
+    "[LOOK] The character takes in their surroundings."
+   ]
+  ]
+ ],
+ "09-predator (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Wild",
+   14,
+   []
+  ],
+  [
+   "attack the wild beast",
+   "narrated",
+   5,
+   "Wild",
+   14,
+   [
+    "[ATTACK] Vine attacks a lone wild beast (95% to hit): d20(2) +2 STR +2 PROF +15 TIER = 21 vs AC 12 -> HIT | damage 5 with tier scaling = 135",
+    "[RESULT] a lone wild beast is DEFEATED.",
+    "[SOULS] +18 souls (18 gathered).",
+    "[XP] +40 XP.",
+    "[LOOT] a lone wild beast leaves behind: fang."
+   ]
+  ],
+  [
+   "use predator on the house",
+   "narrated",
+   10,
+   "Wild",
+   14,
+   [
+    "[SKILL] Vine uses Predator.",
+    "[CHECK] STR check (medium, DC 15, 75% chance): d20(3) +2 STAT +2 PROF +5 SKILL = 12 -> FAILURE"
+   ]
+  ],
+  [
+   "use predator on the beast's body",
+   "narrated",
+   10,
+   "Wild",
+   14,
+   [
+    "[SKILL] Vine uses Predator.",
+    "[CHECK] STR check (medium, DC 15, 75% chance): d20(14) +2 STAT +2 PROF +5 SKILL = 23 -> SUCCESS"
+   ]
+  ]
+ ],
+ "10-quoted-speech (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Kingdom of Blumund",
+   13,
+   []
+  ],
+  [
+   "say \"Where is the guild?\" to the clerk",
+   "narrated",
+   10,
+   "Kingdom of Blumund",
+   13,
+   [
+    "[TALK] Vine speaks with a guild clerk.",
+    "[THOUGHT] a guild clerk is friendly toward you."
+   ]
+  ],
+  [
+   "\"Thank you,\" I tell the clerk.",
+   "narrated",
+   10,
+   "Kingdom of Blumund",
+   13,
+   [
+    "[TALK] Vine speaks with a guild clerk.",
+    "[THOUGHT] a guild clerk is friendly toward you."
+   ]
+  ],
+  [
+   "say \"Is the north road safe?\"",
+   "narrated",
+   10,
+   "Kingdom of Blumund",
+   13,
+   [
+    "[TALK] Vine speaks with a guild clerk.",
+    "[THOUGHT] a guild clerk is friendly toward you."
+   ]
+  ]
+ ],
+ "11-lore-heavy (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Capital City Tempest",
+   13,
+   [
+    "[SCENE] Rimuru notices you, a newcomer, and walks over to speak with you."
+   ]
+  ],
+  [
+   "I ask Rimuru about Veldora, Milim, Guy Crimson, Shion, Diablo, Souei, Hinata, Ramiris, the Octagram, the Eastern Empire, Dwargon, the Labyrinth, the Jura Tempest Federation, magicules and unique skills",
+   "narrated",
+   10,
+   "Capital City Tempest",
+   13,
+   [
+    "[TALK] Vine speaks with Rimuru.",
+    "[THOUGHT] Rimuru is friendly toward you."
+   ]
+  ],
+  [
+   "talk to Benimaru about the Harvest Festival, True Demon Lords, the Ten Great Demon Lords and Clayman",
+   "narrated",
+   10,
+   "Capital City Tempest",
+   13,
+   [
+    "[TALK] Vine speaks with Benimaru.",
+    "[THOUGHT] Benimaru is friendly toward you."
+   ]
+  ],
+  [
+   "look around",
+   "narrated",
+   1,
+   "Capital City Tempest",
+   13,
+   [
+    "[LOOK] The character takes in their surroundings."
+   ]
+  ]
+ ]
+}

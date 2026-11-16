@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+Under the hood (nothing you can see changes)
+- The 1,630-line engine file is now a folder of ten smaller files (sgm/engine/), one per subject: fights,
+  growing stronger, people, advisors, the world moving on, reading your action, narrating, the turn.
+- A new "golden" test records exactly what the engine decides in every playtest scenario. The split left
+  every engine line and every prompt sent to the model identical.
+
 ## 0.11.0
 AI Dungeon features
 - Do and Say modes: ctrl+t switches the input box between do and say (the mode is written on the box, and

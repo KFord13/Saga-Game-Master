@@ -13,7 +13,14 @@ result the engine already decided. It never decides what exists or what happened
   Ollama, ~31 tokens/s. Context 12288 (needs flash attention + q8_0 KV cache, scripts/ollama-tune.sh).
 
 ## Architecture (do not break these)
-- engine.py: parse_action -> resolve (dice, state) -> narrate -> audit -> save. Unsupported actions are
+- engine/ (a package; `from sgm import engine` still gives every name): base.py (constants, Result, the
+  player's spoken line), prompts.py (what the model is told, the JSON shapes), progression.py (XP, EP,
+  evolutions, souls), combat.py (foes, gear, strike, loot, party), social.py (naming, quests), advisors.py,
+  world_sim.py (absence events, new scenes, encounters), actions.py (read_action, resolve), narration.py
+  (build_prompt, narrate, npc_thought), turn.py (run_turn, take_turn, begin). A file may only import from
+  the files before it in that list. tests/golden_engine.json records what the engine decides in every
+  playtest scenario; a refactor must leave it untouched (SGM_UPDATE_GOLDEN=1 records it again).
+  The flow: parse_action -> resolve (dice, state) -> narrate -> audit -> save. Unsupported actions are
   refused in resolve() BEFORE the narrator is asked anything. read_action() corrects the director in code:
   a question to an advisor skill is insight; a fragment (every word part of a name here) is unclear unless
   its kind is STANDALONE; "other" with nothing named and a question is unclear. ACTION_SCHEMA has no

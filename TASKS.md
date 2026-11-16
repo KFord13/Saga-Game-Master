@@ -11,7 +11,8 @@ numbers below are the new plan's numbers.
 - [x] Phase 0: baseline commit, health check, the owner's decisions (2026-11-15)
 - [x] Phase 8, first part, pulled forward at the owner's request: the app follows the Omarchy theme (0.10.0)
 - [x] Phase 1: real-model playtest harness (`sgm playtest`) and the baseline report (2026-11-15)
-- [ ] Phase 2: split the engine into modules (no behavior change)
+- [x] Phase 2: the engine is a package of ten files (2026-11-15). Not done: resolve() is still one long
+      function (420 lines) in actions.py; split it by action when a phase has to touch it.
 - [ ] Phase 3: narrator honesty, round 2, and the context budget
 - [ ] Phase 4: measure models on this laptop (up to 2 downloads approved)
 - [ ] Phase 5: the living world
@@ -39,7 +40,7 @@ numbers below are the new plan's numbers.
 - Possible inventions (rough count, Phase 3 labels them): 28 sentences in 17 of 37 narrations, mostly
   crowds and townsfolk in busy places ("merchants set up their stalls", "townsfolk coming to draw water").
 - Speed: 12,288 context runs 97% on the GPU at 41 tokens a second; 8,192 runs 100% on the GPU at 49. On the
-  same scenarios a narrated turn took 7.4 s against 6.1 s (17% faster at 8,192). The owner decides.
+  same scenarios a narrated turn took 7.4 s against 6.1 s (17% faster at 8,192). DECIDED: 12,288 stays (D8).
 - Gold set: 56 of 64 inputs read right (87%).
 
 ## Found in Phase 0, not fixed (outside that phase)

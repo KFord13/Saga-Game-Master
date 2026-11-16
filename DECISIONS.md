@@ -28,11 +28,14 @@ before it plans. Only the owner changes a decision; when he does, update the ent
   It was qwen3:8b as narrator, Wayfarer as director, 8,000 context. The old file is kept as
   `~/.config/sgm/env.bak-20261115-015342`. Phase 1 measures this setup as the baseline.
 
+## D8. Context size: 12,288 stays (2026-11-15)
+The owner chose more lore over speed: "so that the story can feel more realistic and it'll stay consistent."
+Measured in Phase 1 on the same scenarios: 12,288 is 97% GPU, 41 tokens a second, 7.4 s per narrated turn,
+room for 30,758 characters of story cards; 8,192 is 100% GPU, 49 tokens a second, 6.1 s per turn, room for
+16,422 characters. No prompt was cut at either size.
+
 ## Open points (not decided yet)
 
 - With "latest canon" as the story point, no canon event lies after the cutoff, so Phase 5's optional
   canon timeline has nothing to seed for Tensura. Confirm with the owner in Phase 5.
-- Whether 12,288 stays the default context. Measured in Phase 1 on the same scenarios: 12,288 is 97% GPU,
-  41 tokens a second, 7.4 s per narrated turn, room for 30,758 characters of story cards; 8,192 is 100% GPU,
-  49 tokens a second, 6.1 s per turn, room for 16,422 characters. No prompt was cut at either size.
 - Geography, threats and factions for Tensura (Phase 5) will be marked "needs owner review" here.

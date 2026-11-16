@@ -84,6 +84,23 @@ class PlaytestTests(unittest.TestCase):
         self.assertEqual(len(gaps), 1)                                             # the Predator rule is not built yet
         self.assertIn("Phase 6", gaps[0][0])
 
+    def test_the_engine_decides_exactly_what_the_golden_file_says(self):
+        """Every scenario, offline, must give the same engine lines, clock, place and HP as the recording in
+        tests/golden_engine.json. A refactor must not change it. When a rule changes on purpose, record it
+        again with SGM_UPDATE_GOLDEN=1 and read the diff before committing."""
+        got = {}
+        for scn in playtest.scenarios():
+            for goal in (QUESTS if scn["name"] == "07-quest" else ["kill"]):
+                got[f"{scn['name']} ({goal})"] = [[t["input"], t["outcome"], t["minutes"], t["location"], t["hp"], t["engine"]]
+                                                 for t in self.play(scn, QUESTS[goal])]
+        path = ROOT / "tests" / "golden_engine.json"
+        if os.environ.get("SGM_UPDATE_GOLDEN"):
+            path.write_text(json.dumps(got, indent=1, ensure_ascii=False) + "\n")
+        want = json.loads(path.read_text())
+        self.assertEqual(sorted(got), sorted(want))
+        for name in got:
+            self.assertEqual(got[name], want[name], name)
+
     def test_the_dice_are_seeded_so_a_scenario_repeats(self):
         fight = next(s for s in playtest.scenarios() if s["name"] == "06-fight-and-loot")
         first, again, other = self.play(fight), self.play(fight), self.play(fight, seed=2)
