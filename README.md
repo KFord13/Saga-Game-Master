@@ -1,4 +1,4 @@
-# SGM: Saga GameMaster (v0.12)
+# SGM: Saga GameMaster (v0.13)
 
 A local text adventure for anime worlds. Python owns the truth (dice, inventory, quests, the scene,
 the world clock). The model only reads your input and describes what the engine already decided.
@@ -52,13 +52,14 @@ those on purpose.
   day-by-day digest of everything older, all written by the engine, never by the narrator.
 
 ## Settings (~/.config/sgm/env)
-SGM_MODEL, SGM_DIRECTOR_MODEL, SGM_NUM_CTX (12288), SGM_TEMP (0.8), SGM_AUDIT (rules|strict|names|off), SGM_DEBUG=1 (per-turn log),
+SGM_MODEL, SGM_DIRECTOR_MODEL, SGM_DIRECTOR_GPU=off (a different director model on the CPU only; measured slow), SGM_NUM_CTX (12288), SGM_TEMP (0.8), SGM_AUDIT (rules|strict|names|off), SGM_DEBUG=1 (per-turn log),
 SGM_TYPEWRITER=off, SGM_TYPE_SPEED (450), SGM_MOUSE=off, SGM_THEME=classic (SGM's own colors, not the Omarchy theme's).
 
 ## Tests
     uv run python -m unittest discover -s tests -b       # offline: no Ollama, no internet
     sgm playtest --quick                                 # 2 minutes against the real model
     sgm playtest                                         # all scenarios and the gold set (about 20 minutes)
+    sgm playtest 5 6 --model M [--director D]            # some scenarios with another model
 
 A playtest plays scripted scenarios (playtests/*.json) against your model and writes a report to
 playtests/reports/: how long each step took, how big the prompts really were, what the audit caught,

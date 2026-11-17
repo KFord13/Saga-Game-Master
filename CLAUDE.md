@@ -71,6 +71,7 @@ result the engine already decided. It never decides what exists or what happened
   Ollama's closing chunk carries prompt_eval_count); token and time caps; progress and perf reported
   through ui.progress / ui.perf. Every call is recorded (label, seconds, prompt chars and real prompt
   tokens, output tokens, speed); take_calls() hands them over. config.SEED fixes the model seed (playtests).
+  config.DIRECTOR_ON_CPU (SGM_DIRECTOR_GPU=off) sends num_gpu 0 for a director that differs from the narrator.
 - debuglog.py: one record per turn, with that turn's model calls. prompt_size / cut_off detect a prompt
   Ollama silently cut (it keeps half a context: many more characters per token than real text has).
 - playtest.py (`sgm playtest`): scenarios in playtests/NN-name.json (character, start scene, inputs, engine

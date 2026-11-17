@@ -36,6 +36,9 @@ room for 30,758 characters of story cards; 8,192 is 100% GPU, 49 tokens a second
 
 ## Open points (not decided yet)
 
+- Model (Phase 4, 2026-11-17): the recommendation is to keep Wayfarer-12B Q3_K_M as narrator and director
+  (playtests/reports/2026-11-17-models.md); nothing was changed. Wayfarer-2-12B and Muse-12B (6.1 GB each)
+  were downloaded for the test; the owner decides whether to keep or delete them.
 - With "latest canon" as the story point, no canon event lies after the cutoff, so Phase 5's optional
   canon timeline has nothing to seed for Tensura. Confirm with the owner in Phase 5.
 - Geography, threats and factions for Tensura (Phase 5) will be marked "needs owner review" here.

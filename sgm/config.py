@@ -12,12 +12,12 @@ except (OSError, KeyError, tomllib.TOMLDecodeError):
     VERSION = "unknown"
 
 # Run `ollama list` and put the exact model name here (or export SGM_MODEL).
-MODEL = os.environ.get("SGM_MODEL") or os.environ.get("SAGA_MODEL") or "qwen3:8b"
+MODEL = os.environ.get("SGM_MODEL") or os.environ.get("SAGA_MODEL") or "hf.co/LatitudeGames/Wayfarer-12B-GGUF:Q3_K_M"
 # The "director" does the structured jobs (reading your input, building scenes, auditing).
 # By default it is the same model. Two different models on an 8 GB GPU means slow swapping.
 DIRECTOR_MODEL = os.environ.get("SGM_DIRECTOR_MODEL") or MODEL
 # SGM_DIRECTOR_GPU=off runs a DIFFERENT director model on the CPU only, so it never pushes the narrator out
-# of the GPU. Measured in Phase 4 (playtests/reports/2026-11-16-models.md) before anyone relies on it.
+# of the GPU. Measured slow in Phase 4 (playtests/reports/2026-11-17-models.md): 10.4 s per read against 1.8 s.
 DIRECTOR_ON_CPU = os.environ.get("SGM_DIRECTOR_GPU", "on") == "off"
 OLLAMA_URL = os.environ.get("SGM_OLLAMA_URL", "http://localhost:11434")
 KEEP_ALIVE = os.environ.get("SGM_KEEP_ALIVE", "30m")   # keep the model in VRAM between turns

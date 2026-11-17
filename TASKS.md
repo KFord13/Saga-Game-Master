@@ -15,7 +15,8 @@ numbers below are the new plan's numbers.
       function (420 lines) in actions.py; split it by action when a phase has to touch it.
 - [x] Phase 3: narrator honesty, round 2 (0.12.0, 2026-11-15): background life, invented people and places,
       copied sentences, copied notes, unrolled arrivals, the prompt guard. Left: see "Found in Phase 3".
-- [ ] Phase 4: measure models on this laptop (up to 2 downloads approved)
+- [x] Phase 4: models measured (0.13.0, 2026-11-17): Wayfarer-12B stays; see playtests/reports/2026-11-17-models.md.
+      Left: the owner decides whether to keep the two downloaded models (12.2 GB).
 - [ ] Phase 5: the living world
 - [ ] Phase 6: skills that cost something, signature skills, effects and injuries
 - [ ] Phase 7: AI Dungeon parity and world-building tools. Done in 0.11.0: Do/Say modes, Author's Note,
@@ -56,10 +57,18 @@ numbers below are the new plan's numbers.
 - Scenes are still rebuilt from scratch on every arrival (Phase 5).
 - resolve() is one 430-line function (actions.py). Split it by action when a phase has to touch it.
 
+## Found in Phase 4
+- The audit misses invented places built from allowed words: "the blacksmith's shop" passes because a shop
+  word (the market stall) is in the scene. And a name inside quotes that is not speech (a nameplate reading
+  "Yannis") is not checked.
+- NPC thoughts invent things ("In truth, he's far more skilled than any normal traveler", "this guy moves like
+  a demon"). They are audited for names and objects only.
+- With the copied-sentence rule, Wayfarer-12B needs about one rewrite a turn (36 copies caught in 25 turns).
+  Turn time is still at the Phase 1 baseline, but this is where narrating time goes.
+
 ## Found in Phase 0, not fixed (outside that phase)
-- `uv run python -m sgm` does not read `~/.config/sgm/env` (only the `sgm` command loads it). Without it,
-  `config.MODEL` falls back to `qwen3:8b`, not Wayfarer. Phase 1: the harness must name its model and
-  context itself. Phase 4: fix the fallback when the model is chosen.
+- `uv run python -m sgm` does not read `~/.config/sgm/env` (only the `sgm` command loads it). FIXED in part
+  (0.13.0): the fallback is now Wayfarer-12B, not qwen3:8b; other settings in the file still need `sgm`.
 - Two different models (narrator and director) cannot stay loaded together on 8 GB: each swap took 3.6 to
   5.5 s, twice per turn. A data point for Phase 4's director options.
 - The `sgm` command stores this folder's full path, so moving or renaming the folder breaks it until

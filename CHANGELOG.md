@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.0
+Which model, measured (playtests/reports/2026-11-17-models.md)
+- Three narrators that fit this laptop were played through the same six scenarios and the 64-input reading
+  test: Wayfarer-12B (yours), Wayfarer-2-12B and Muse-12B, all Q3_K_M, about 6.1 GB each. Wayfarer-12B
+  stays: 11.3 s a turn against 14.6 s and 23.4 s, and the fewest invented people and places. Wayfarer-2 is
+  a close second with richer, longer scenes (switch with F2 to try it). Muse misread "ask for work".
+- A separate director model on the CPU (new setting SGM_DIRECTOR_GPU=off) was measured: 10.4 s to read an
+  action instead of 1.8 s. One model for both jobs stays the default.
+- `sgm playtest --director M` tests a different director model.
+- Without ~/.config/sgm/env (for example `uv run python -m sgm`) the game now uses Wayfarer-12B, the setup
+  chosen in Phase 0, instead of qwen3:8b.
+- Downloaded for the test (kept until you decide): Wayfarer-2-12B and Muse-12B, 6.1 GB each.
+
 ## 0.12.0
 Narrator honesty, round 2 (measured on real narrations from this laptop)
 - Busy places have background life. In a city, a market, a guild or a village the engine writes down a line
