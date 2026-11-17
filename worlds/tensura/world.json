@@ -1154,7 +1154,8 @@
         {
           "name": "healing potion"
         }
-      ]
+      ],
+      "giver_power": 30000
     },
     "Kingdom of Blumund": {
       "title": "A Report for Tempest",
@@ -1173,7 +1174,8 @@
         }
       ],
       "reward_xp": 50,
-      "reward_coins": 40
+      "reward_coins": 40,
+      "giver_power": 60000
     },
     "The Great Jura Forest": {
       "title": "Wolves at the Village Edge",

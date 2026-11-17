@@ -1594,6 +1594,12 @@ class StartQuestTests(unittest.TestCase):
         self.assertEqual(potion["effect"], {"heal": 10})                        # the shop's own item, with its effect
         mem = st["npcs"][tracker.memory_key(st, "Rigurd", st["location"])]
         self.assertGreaterEqual(mem["disposition"], save.meta()["naming"]["min_disposition"])
+        st["player"].update(name="Nameless Goblin", nameless=True, power=1100, race="Goblin", gender="male")
+        save.update_state(st)
+        self.m.actions.append(A("be_named", target="Rigurd"))
+        engine.take_turn(save, "Rigurd, will you name me?")                   # a canon giver strong enough to name you
+        p = save.state()["player"]
+        self.assertEqual((p["named"]["kind"], p["race"]), ("master", "Hobgoblin"))
 
     def test_the_foe_in_a_start_job_is_weak_and_a_loaded_game_gets_no_second_job(self):
         save = self.start("The Great Jura Forest", power=3000)
