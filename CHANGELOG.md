@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.14.0
+The RPG update, part 1: Raphael, hints, and starting without a name
+- Raphael (and every advisor skill) answers what you actually ask, from the game's own facts: "where am I?"
+  (the place, who is here, the ways out), "what should I do?" (suggestions with the words to type), "how do I
+  evolve?" (every evolution open to you, with what is still missing and how far along you are), "who is
+  Rimuru?" (the story card), "how strong am I?", or an analysis of everything here. Before, almost every
+  question got the same list. With an advisor skill you no longer have to say its name: a question goes to it.
+- Raphael speaks up by itself ("Suggestion.") with the next step of a quest, an evolution you can take, or a
+  strong character who could name you. Once per thing, so it does not repeat.
+- /hint: the same suggestions for every character, with the exact words to type. No time passes.
+- Start without a name: press Enter at the name question. You are "Nameless Goblin" (or whatever you are).
+- Being named works like in the anime: win a strong character's trust (talk, help, finish their job), ask
+  them for a name. They choose it (the game checks it is a real new name), the name binds you to them, your
+  power grows, and if your race has a step that needs a name (Goblin to Hobgoblin, Direwolf to Tempest Wolf,
+  Ogre to Kijin...) you evolve right away, in an 8-hour deep sleep. world.json `naming`: evolve_on_naming,
+  evolve_sleep_minutes, names.
+- New playtest scenario 12: a nameless Goblin is named by Rimuru and becomes a Hobgoblin. With the real model:
+  0 failed checks; Rimuru named the Goblin "Vyura".
+- Fixed: NPC thoughts that talk about the thinker in the third person are dropped; "you are a level 1
+  Goblin" in the story counts as copied notes.
+
 ## 0.13.0
 Which model, measured (playtests/reports/2026-11-17-models.md)
 - Three narrators that fit this laptop were played through the same six scenarios and the 64-input reading

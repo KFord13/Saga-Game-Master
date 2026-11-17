@@ -85,7 +85,7 @@ def new_game(spec, slot=1, seed=1):
     gender = next(g for g in chargen.GENDERS if g[0].lower() == ch.get("gender", "male"))
     origin = {"class": ch.get("class", "None"), "age": ch.get("age"), "location": start["location"],
               "faction": ch.get("faction"), "skill": None}
-    p = chargen.build_character(meta, ch.get("name", "Vine"), ch.get("race", "Human"), stats, ch.get("power", 3000),
+    p = chargen.build_character(meta, "" if ch.get("nameless") else ch.get("name", "Vine"), ch.get("race", "Human"), stats, ch.get("power", 3000),
                                 origin, style, gender, random.Random(seed))
     p["techniques"] += [s for s in ch.get("skills", []) if s not in p["techniques"]]
     for it in ch.get("items", []):

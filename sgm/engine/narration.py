@@ -42,12 +42,15 @@ def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
     digest = tracker.story_digest(state, config.JOURNAL_FACTS, config.STORY_DIGEST_CHARS) or "(nothing older)"
     here_text = [
         "WORLD STATE:\n" + "\n".join(filter(None, [
-            f"Player: {p['name']}, a {ui.kind_text(p)} (level {p['level']}), HP {p['hp']}/{p['max_hp']} ({condition(p)}), "
+            ("Player: has no name yet (nobody may call them by a name)" if p.get("nameless") else f"Player: {p['name']}")
+            + f", a {ui.kind_text(p)} (level {p['level']}), HP {p['hp']}/{p['max_hp']} ({condition(p)}), "
             f"power {ui.power_text(meta, p)}"
             + (f", {p['coins']} coins" if p.get("coins") else "") + ".",   # left out at 0 so the audit still catches conjured coins
             "Equipped: " + ", ".join(g[0] for g in (gear(p, meta, s) for s in SLOTS) if g) + "."
             if any(gear(p, meta, s) for s in SLOTS) else "",
             f"Pronouns: {p['pronouns']} (others use them when they talk about the player)." if p.get("pronouns") else "",
+            (f"Name given by {p['named']['by']}" + (", which binds the player to them as their subordinate."
+                                                     if p["named"]["kind"] == "master" else ", as an equal.")) if p.get("named") else "",
             "Background: " + "; ".join(f"{k}: {v}" for k, v in p.get("origin", {}).items() if v and k != "location"),
             ("Skills: " + ", ".join(p["techniques"]) + ".") if p.get("techniques") else "",
             f"Time: {ui.fmt_clock(state['clock'])}.",
@@ -140,8 +143,9 @@ def npc_thought(save, state, meta, text, story, pins, thinker):
             {"role": "user", "content": "The thought:"}]
     raw = llm.generate(msgs, max_tokens=60, label="Writing a thought").strip().strip('"“”*').strip()
     thought = (audit.sentences(raw) or [""])[0][:200].strip()
-    if len(thought.split()) < 4 or thought.lower().startswith((who.lower(), "he ", "she ")):
-        return ""                                      # too thin, or about themselves in the third person
+    if (len(thought.split()) < 4 or thought.lower().startswith((who.lower(), "he ", "she "))
+            or re.search(r"(?<![\w'])" + re.escape(who) + r"(?![\w])", thought, re.I) or '"' in thought):
+        return ""                                      # too thin, or about themselves in the third person, or quoting
     if config.AUDIT != "off":
         _, _, _, known, vocab, absent, *_ = build_prompt(save, state, meta, text, story, pins)
         if audit.check(thought, "", known | audit.known_words(gist), vocab | audit.known_words(gist), absent):

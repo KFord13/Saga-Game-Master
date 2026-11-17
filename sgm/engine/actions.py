@@ -8,7 +8,7 @@ from .prompts import ACTION_SCHEMA, KINDS, PARSER_PROMPT, STANDALONE
 from .progression import (award_xp, evolve, grow_power, needs_text, offer_evolution, open_evolutions, qualifies, reap)
 from .combat import (drop_loot, equip, escape_difficulty, fighter, gear, get_foe, hostile_present, leave_party,
                      party_here, strike)
-from .social import finish_quests, given_name, make_quest, name_npc
+from .social import finish_quests, give_name, given_name, make_quest, name_npc
 from .advisors import advisor, advisor_notices, analyze, asks_advisor
 from .world_sim import absence_events, maybe_encounter, new_scene
 
@@ -397,10 +397,28 @@ def resolve(save, state, action, rng, meta):
             feel = tracker.FEELINGS[mem["disposition"]] if mem else "does not know you"
             return refuse(f"{npc['name']} {feel} and will not name you yet.")
         master = get_foe(save, state, npc, meta)["power"] >= p["power"] * cfg.get("master_ratio", 2)
+        if p.get("nameless"):                       # the namer chooses; the engine checks it is a real, new name
+            new = give_name(save, state, meta, npc, rng)
+            if not new:
+                return refuse(f"{npc['name']} cannot settle on a name for you yet.")
+            R.lines.append(f"[NAMING] {npc['name']} gives the {p['race']} with no name a name: {new}.")
+            R.facts.append(f"{npc['name']} named the nameless {p['race']} {new}.")
+            p["name"], name = new, new
+            p.pop("nameless")
+            R.lines.append(f"[WORLD VOICE] Name acquired: {new}.")
         p["named"] = {"by": npc["name"], "kind": "master" if master else "equal"}
         R.lines.append(f"[NAMING] {npc['name']} names {name}, " + (
             f"and the name binds {name} to them as their subordinate." if master else "as an equal."))
         grow_power(p, meta, int(p["power"] * float(cfg.get("power_mult" if master else "equal_mult", 1))), R.lines)
+        evo = next((e for e in open_evolutions(state, meta) if e.get("requires_named") and qualifies(state, e)), None)
+        if evo and cfg.get("evolve_on_naming"):     # like the named goblins: the body changes in a deep sleep
+            sleep = int(cfg.get("evolve_sleep_minutes") or 0)
+            if sleep:
+                R.lines.append(f"[WORLD VOICE] Evolution begins. {name} falls into a deep sleep "
+                               f"({sleep // 60}h {sleep % 60:02d}m).")
+                minutes += sleep
+            evolve(state, meta, rng, evo, R)
+            R.pins.extend(c["id"] for c in [save.index().find(p["race"])] if c and c["kind"] == "race")
         tracker.remember(state, npc["name"], state["location"], 1, "gave you your name")
         R.facts.append(f"{npc['name']} named {name}" + (f"; {name} is now {npc['name']}'s subordinate." if master
                                                         else " as an equal."))
@@ -440,7 +458,7 @@ def resolve(save, state, action, rng, meta):
     elif kind == "insight":
         if not adv:
             return refuse("You have no skill that analyzes things for you. Try looking around or searching.")
-        analyze(save, state, meta, adv[0], target_q, R)
+        analyze(save, state, meta, adv[0], target_q, R, action.get("raw", ""))
     elif kind == "evolve":
         known = open_evolutions(state, meta)
         ready = [e for e in known if qualifies(state, e)]
@@ -449,7 +467,7 @@ def resolve(save, state, action, rng, meta):
             wanted = next((e for e in ready if e["to"] == wanted["to"]), wanted)
         if not ready or (wanted and wanted not in ready):
             return refuse("You do not meet the conditions to evolve."
-                          + (" " + "; ".join(needs_text(e, meta) for e in known) + "." if known else ""))
+                          + (" " + "; ".join(needs_text(e, meta, state) for e in known) + "." if known else ""))
         evolve(state, meta, rng, wanted or ready[0], R)
     elif kind == "quest":
         if not scene.can_offer_quest(meta, state):
@@ -500,6 +518,7 @@ def resolve(save, state, action, rng, meta):
 
 
 QUESTION = re.compile(r"\?\s*$|^\W*(?:what|where|how|who|why|when|which|can|could|should|am|is|are|do|does)\b", re.I)
+ASKING = re.compile(r"\?\s*$|^\W*(?:what|where|how|who|why|which)\b", re.I)    # surely a question ("do it" is not)
 
 
 def fragment(text, action, state):
@@ -526,6 +545,9 @@ def read_action(state, meta, text):
     if action["kind"] not in STANDALONE and fragment(text, action, state):
         action["kind"] = "unclear"                          # "potion" never drinks your potion
     nothing = all((action.get(f) or "none").lower() == "none" for f in ("target", "item", "destination", "skill"))
-    if action["kind"] == "other" and nothing and QUESTION.search(text):
+    if (advisor(state, meta) and ASKING.search(text) and '"' not in text
+            and (action["kind"] in ("unclear", "other", "look") or (action["kind"] == "talk" and action["target"].lower() == "none"))):
+        action["kind"] = "insight"                          # with an advisor skill, a question goes to it unasked
+    elif action["kind"] == "other" and nothing and QUESTION.search(text):
         action["kind"] = "unclear"                          # "what can i do?" gets the list of what you can do
     return action

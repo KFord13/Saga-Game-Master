@@ -159,7 +159,8 @@ def build_character(meta, name, race, stats, power, origin, style=None, gender=N
         for slot, key in world.SLOTS.items():
             if st.get(key):
                 equipped.setdefault(slot, i["name"])
-    return {"name": name, "race": race, "level": 1, "xp": 0, "power": power, "coins": coins,
+    return {"name": name or nameless_name(race), **({"nameless": True} if not name else {}),
+            "race": race, "level": 1, "xp": 0, "power": power, "coins": coins,
             "tier": world.tier_of(meta, power), "hp": hp, "max_hp": hp,
             "ac": 10 + dice.mod(stats["dex"]), "stats": stats, "style": style,
             "techniques": techniques, "inventory": inventory, "equipped": equipped, "origin": origin,
@@ -167,9 +168,14 @@ def build_character(meta, name, race, stats, power, origin, style=None, gender=N
             "gender": gender[0].lower() if gender else None, "pronouns": gender[1] if gender else None}
 
 
+def nameless_name(race):
+    """What the game calls someone without a name: what they are."""
+    return f"Nameless {race}"
+
+
 def intro_text(meta, p):
     o = p["origin"]
-    parts = [f"You are {p['name']}, a {ui.kind_text(p)}"
+    parts = [(f"You have no name yet, a {ui.kind_text(p)}" if p.get("nameless") else f"You are {p['name']}, a {ui.kind_text(p)}")
              + (f", {o['class']}" if o.get("class") and o["class"].lower() != "none" else "") + "."]
     if o.get("age"):
         parts.append(f"Age: {o['age']}.")
@@ -195,8 +201,10 @@ def create_character(meta, cards, input_fn=input):
     if prologue:                                   # the world's framing for the questions (world.json "opening")
         print("\n" + prologue)
     print("\n=== CHARACTER CREATION ===")
-    name = ""
-    while not name:
+    naming = bool(meta.get("naming"))
+    name = input_fn("What is your name? " + ("(press Enter to begin without one: in this world, a name given by "
+                                              "someone strong is power) " if naming else "")).strip()
+    while not name and not naming:
         name = input_fn("What is your name? ").strip()
     gender = pick_gender(input_fn)
     picks = {}

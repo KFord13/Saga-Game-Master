@@ -1,0 +1,84 @@
+{
+  "title": "Starting without a name, and being named by Rimuru",
+  "why": "The owner's Tensura rule: a nameless monster named by someone far stronger gets the name, is bound to them, grows stronger and evolves (a male Goblin becomes a Hobgoblin) in a deep sleep. Trust comes first: talking, then helping.",
+  "character": {
+    "nameless": true,
+    "race": "Goblin",
+    "class": "None",
+    "style": "Fighter",
+    "power": 900,
+    "gender": "male"
+  },
+  "start": {
+    "location": "Capital City Tempest",
+    "scene": {
+      "summary": "A wide, clean plaza paved with pale stone in the middle of the capital. Wooden crates of supplies wait to be carried to a storehouse.",
+      "features": [
+        "a stone fountain",
+        "stacked wooden crates",
+        "a storehouse door"
+      ],
+      "items": [],
+      "npcs": [
+        {
+          "name": "Rimuru",
+          "desc": "a young person with blue-silver hair, watching the supplies come in"
+        }
+      ],
+      "exits": [
+        {
+          "label": "the main street",
+          "leads_to": "Tempest Market Street"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated"
+    }
+  },
+  "turns": [
+    {
+      "input": "talk to Rimuru",
+      "mock": {
+        "kind": "talk",
+        "target": "Rimuru"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "talk",
+        "present": [
+          "Rimuru"
+        ]
+      }
+    },
+    {
+      "input": "help Rimuru carry the crates",
+      "mock": {
+        "kind": "help",
+        "target": "Rimuru"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "help"
+      }
+    },
+    {
+      "input": "Rimuru, will you give me a name?",
+      "mock": {
+        "kind": "be_named",
+        "target": "Rimuru"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "be_named",
+        "minutes": 490,
+        "engine_has": [
+          "Name acquired:",
+          "falls into a deep sleep",
+          "Race: Goblin -> Hobgoblin",
+          "binds"
+        ]
+      }
+    }
+  ]
+}

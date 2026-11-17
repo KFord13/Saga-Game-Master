@@ -74,6 +74,11 @@ RULES:
 - Spoken words go in double quotes. Never write words for the player character: the game writes what they say (PLAYER SAID).
 - People present speak and act the way their CARDS describe them (personality, manner of speech, loyalties).
 - People treat the player the way PEOPLE HERE says they feel. Someone who has never met the player does not know them."""
+NAME_SCHEMA = {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}
+NAME_PROMPT = """You are {namer}, a character in {world}. About you: {card}
+A nameless {kind} has earned your trust, and you are giving them a name. In this world a name carries power and binds the named one to you.
+Choose the name you would give: one new given name, one or two words, letters only. Not your own name, not the name of anyone famous in this world, not a title and not an ordinary word.
+Reply with JSON only."""
 THOUGHT_PROMPT = """You write the private thought of one character in an anime text adventure.
 Write ONE short sentence, at most 20 words: what {who} privately thinks right now about the player or about what just happened.
 - It fits how they feel: {who} {feeling}.

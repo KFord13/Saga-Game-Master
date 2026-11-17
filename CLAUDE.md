@@ -35,6 +35,13 @@ result the engine already decided. It never decides what exists or what happened
   prompt). main.text_setting / notes_command / export_story implement the commands. Loot, EP growth (award_xp), the world moving
   on (absence_events + new_scene), and the debug record all live here. Advisor skills (world.json
   `advisor_skills`): their words are written by the engine (advisor_speech), never by the narrator.
+  advisors.analyze answers by topic (topic_of reads the player's own words: evolve, where, guide, self,
+  analyze; or the subject of "who is X"). suggestions() is the engine's "what next" list (quest step,
+  evolution, a namer, people, exits; each with "Type: ..."): the advisor says the important ones unasked
+  ("suggests", once per scene), /hint shows them to anyone. With an advisor, a plain question (ASKING) is insight.
+  A nameless player (chargen: empty name) has p["nameless"] and the name "Nameless <race>". be_named:
+  social.give_name (model suggests, engine validates, else naming.names), then naming.evolve_on_naming
+  evolves through a requires_named step at once, after naming.evolve_sleep_minutes of sleep.
   NPC thoughts: the engine picks the thinker (Result.thinker); npc_thought words it in a small separate
   call and audits it. Companions (state["party"], world.json `party`) are re-added to every new scene.
   Equipment: item stats come only from world.json (world.item_stats); engine.fighter() applies them.

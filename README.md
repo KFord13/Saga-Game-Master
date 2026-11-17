@@ -1,4 +1,4 @@
-# SGM: Saga GameMaster (v0.13)
+# SGM: Saga GameMaster (v0.14)
 
 A local text adventure for anime worlds. Python owns the truth (dice, inventory, quests, the scene,
 the world clock). The model only reads your input and describes what the engine already decided.
@@ -25,6 +25,15 @@ Like AI Dungeon: ctrl+t switches between Do (what you do) and Say (what you say,
 shows it exactly as you typed it). /note sets an Author's Note (tone, pacing, focus), /essentials sets Plot
 Essentials (background the narrator always knows), /notes is your own notebook (the model never sees it),
 /export writes the whole story to a markdown file. In the plain terminal, /say TEXT and /do TEXT.
+
+Stuck? /hint lists what you could do next, with the exact words to type (no time passes). With an advisor
+skill like Raphael, ask it anything ("Raphael, where am I?", "what should I do?", "how do I evolve?", "who is
+Benimaru?"); it also speaks up by itself with the next step of a quest, an evolution you can take, or someone who
+could name you.
+
+Start without a name (press Enter at the name question). In Tensura a name given by someone far stronger is power:
+win their trust (talk, help them, finish their job), then ask them to name you. They choose the name, you are bound
+to them, you grow stronger, and if your race has a step that needs a name you evolve in a deep sleep.
 
 The app's colors follow your active Omarchy theme and change with it while the game runs (the welcome
 box says which theme it is following). Without Omarchy it uses its own colors; SGM_THEME=classic keeps

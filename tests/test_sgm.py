@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,6 +41,7 @@ class Mock:
     """Stands in for the model. Queue up what it should answer."""
     def __init__(self):
         self.actions, self.scenes, self.quests, self.audits, self.drafts, self.thoughts = [], [], [], [], [], []
+        self.names = []                              # what a namer suggests (none: the world's spare names)
         self.gen_calls, self.last_user, self.last_system = 0, "", ""
 
     def json_chat(self, msgs, schema, **k):
@@ -51,6 +53,8 @@ class Mock:
             return self.quests.pop(0)
         if schema is audit.AUDIT_SCHEMA:
             return self.audits.pop(0) if self.audits else {"violations": []}
+        if schema is engine.NAME_SCHEMA:
+            return {"name": self.names.pop(0)} if self.names else None
         return None
 
     def generate(self, msgs, **k):
@@ -867,7 +871,9 @@ class StrictGameTests(unittest.TestCase):
         self.assertIn("I name the goblin Gobzo", out.getvalue())
 
     def test_a_name_from_someone_far_stronger_opens_named_evolutions(self):
-        self.evo_world(requires_named=True)
+        meta = self.evo_world(requires_named=True)
+        meta["naming"]["evolve_on_naming"] = False         # a world that offers the evolution instead of starting it
+        self.save.set_meta(meta)
         self.give(power=120000)
         self.assertEqual(self.turn(A("evolve")), 0)                       # not named yet
         st = self.save.state()
@@ -880,7 +886,7 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(self.turn(A("be_named", target="Rimuru")), 1)
         p = self.save.state()["player"]
         self.assertEqual((p["named"], p["power"]), ({"by": "Rimuru", "kind": "master"}, 240000))
-        self.assertIn("The conditions for evolution into Greater Giant have been met", self.engine_text())
+        self.assertIn("The conditions for evolution into Greater Giant have been met", self.engine_text())   # offered
         self.assertEqual(self.turn(A("be_named", target="Rimuru")), 0)   # one name only
         self.assertEqual(self.turn(A("evolve")), 1)
 
@@ -1039,6 +1045,103 @@ class StrictGameTests(unittest.TestCase):
         self.turn(A("insight", target="zorgblat"))
         self.assertIn("no information on 'zorgblat'", self.engine_text())         # it never makes things up
 
+    def test_raphael_answers_the_question_that_was_asked(self):
+        self.give(techniques=["Raphael"])
+        self.add_npc("Gobta", 900, trust=1)
+        answers = {}
+        for text in ("Raphael, where am I?", "raphael what should i do", "raphael how do i evolve", "Raphael, who is Rimuru?",
+                     "how strong am i, raphael"):
+            self.turn(A("insight", target="Raphael"), text)                    # the parser only saw the advisor's name
+            answers[text] = self.answer()
+        self.assertEqual(len(set(answers.values())), 5)                         # five questions, five different answers
+        self.assertIn("You are at Wild.", answers["Raphael, where am I?"])
+        self.assertIn("Ways out: narrow tunnel to the north (to Deeper tunnel)", answers["Raphael, where am I?"])
+        self.assertTrue(answers["raphael what should i do"].startswith("《Suggestion."))
+        self.assertIn("Type: ", answers["raphael what should i do"])
+        self.assertIn("Rimuru Tempest is a demonic slime", answers["Raphael, who is Rimuru?"])
+        self.assertIn("You are Vine, a", answers["how strong am i, raphael"])
+        self.assertNotIn("Gobta", answers["raphael how do i evolve"])          # the topic only, not everything here
+        self.turn(A("insight", target="Raphael"), "Raphael, what is a goblin?")
+        self.assertNotIn("|", self.answer())                                    # a table-like card reads as sentences
+        self.turn(A("unclear"), "where am i?")                                  # no name needed: questions go to the advisor
+        self.assertIn("You are at Wild.", self.answer())
+        self.turn(A("talk"), "what should i do")
+        self.assertTrue(self.answer().startswith("《Suggestion."))
+
+    def test_evolution_progress_says_what_is_missing_and_how_far_along_you_are(self):
+        self.evo_world(min_power=150000, requires_souls=50)
+        self.give(techniques=["Raphael"], souls=20)
+        self.turn(A("insight", target="Raphael"), "Raphael, how do I evolve?")
+        self.assertIn("Greater Giant needs EP 150,000 (you have 80,000), 50 souls (you have 20).", self.answer())
+        self.give(souls=60)
+        self.turn(A("insight", target="Raphael"), "Raphael, how do I evolve?")
+        self.assertIn("Greater Giant needs EP 150,000 (you have 80,000).", self.answer())    # met conditions drop out
+
+    def test_hints_say_what_to_do_next_with_the_words_to_type(self):
+        self.add_npc("Gobta", 900)
+        tips = engine.suggestions(self.save, self.save.state(), self.save.meta())
+        self.assertIn("you have not spoken with Gobta yet. Type: talk to Gobta", tips)
+        self.assertTrue(any(t.startswith("ways on: narrow tunnel to the north") for t in tips))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):                                 # /hint: free, no time passes
+            clock = self.save.state()["clock"]
+            with unittest.mock.patch("builtins.input", side_effect=["/hint", EOFError]):
+                main.play(self.save)
+        self.assertIn("HINTS\n- You have not spoken with Gobta yet. Type: talk to Gobta", out.getvalue())
+        self.assertEqual(self.save.state()["clock"], clock)
+
+    def test_raphael_suggests_the_next_step_unasked_but_only_once(self):
+        self.give(techniques=["Raphael"])
+        st = self.save.state()
+        tracker.new_quest(st, "Lost Ledger", "a clerk", "Find it.", [{"text": "Travel to Dwargon", "type": "reach",
+                                                                      "target": "Dwargon"}], 20, "Dwargon")
+        self.save.update_state(st)
+        self.turn(A("look"))
+        self.assertIn("[INSIGHT] Raphael suggests: for 'Lost Ledger', go to Dwargon. Type: go to Dwargon", self.engine_text())
+        self.assertIn("《Suggestion. For 'Lost Ledger', go to Dwargon.", self.save.recent(1)[0]["narration"])
+        self.turn(A("look"))
+        self.assertNotIn("suggests", self.engine_text())                       # said once, not every turn
+
+    def test_a_nameless_start_and_the_name_a_strong_namer_gives(self):
+        meta, cards = world.load_world("tensura")
+        it = iter(["", "0", "0", "0", "0", "0", "0", "", "", "auto"])          # Enter at the name: no name
+        p, _, intro = chargen.create_character(meta, cards, input_fn=lambda _p: next(it))
+        self.assertEqual((p["name"], p["nameless"]), (f"Nameless {p['race']}", True))
+        self.assertTrue(intro.startswith("You have no name yet, a"))
+        self.evo_world(requires_named=True)                                    # Giant -> Greater Giant needs a name
+        self.give(name="Nameless Giant", nameless=True)
+        self.turn(A("look"))
+        self.assertIn("Player: has no name yet (nobody may call them by a name)", self.m.last_user)
+        self.add_npc("Rimuru", None, trust=2)
+        self.m.names += ["Rimuru", "Hope"]                                     # taken, then an ordinary word: refused
+        clock = self.save.state()["clock"]
+        self.assertEqual(self.turn(A("be_named", target="Rimuru"), "Rimuru, will you name me?"), 1)
+        st = self.save.state()
+        p = st["player"]
+        self.assertIn(p["name"], self.save.meta()["naming"]["names"])           # the world's spare names
+        self.assertNotIn("nameless", p)
+        self.assertEqual((p["named"], p["race"]), ({"by": "Rimuru", "kind": "master"}, "Greater Giant"))
+        self.assertEqual(st["clock"] - clock, 10 + 480)                        # the deep sleep of an evolution
+        text = self.engine_text()
+        for part in (f"Rimuru gives the Giant with no name a name: {p['name']}.", f"Name acquired: {p['name']}.",
+                     f"Evolution begins. {p['name']} falls into a deep sleep (8h 00m).", "Race: Giant -> Greater Giant"):
+            self.assertIn(part, text)
+        self.assertIn(f"Name given by Rimuru, which binds the player to them", self.m.last_user)
+
+    def test_the_namer_suggests_the_name_and_the_engine_checks_it(self):
+        self.give(name="Nameless Giant", nameless=True)
+        self.add_npc("Rimuru", None, trust=2)
+        self.m.names.append("Kaito")
+        self.assertEqual(self.turn(A("be_named", target="Rimuru")), 1)
+        self.assertEqual(self.save.state()["player"]["name"], "Kaito")
+        meta = self.save.meta()
+        meta["naming"]["names"] = []
+        self.save.set_meta(meta)
+        self.give(name="Nameless Giant", nameless=True, named=None)
+        self.m.names += ["kaito the great!!", "Benimaru"]                     # neither fits, and no spare names
+        self.assertEqual(self.turn(A("be_named", target="Rimuru")), 0)
+        self.assertIn("Rimuru cannot settle on a name for you yet.", debuglog.last()["engine_lines"][0])
+
     def test_canon_characters_who_are_not_here_cannot_act(self):
         known = audit.known_words("Rimuru Gobta Tempest damp cave")
         self.assertTrue(audit.check("Rimuru walks into the cave.", "", known, known, ["Rimuru"]))
@@ -1048,6 +1151,12 @@ class StrictGameTests(unittest.TestCase):
         self.m.drafts += ["You look around the damp cave. Rimuru laughs beside you."] * 3
         self.turn(A("look"))
         self.assertEqual(self.save.recent(1)[0]["narration"], "You look around the damp cave.")
+
+    def test_a_thought_that_talks_about_the_thinker_is_dropped(self):
+        self.meet("Gobta")
+        self.m.thoughts.append('After watching you, Gobta muses: "I am impressed.')
+        self.turn(A("talk", target="Gobta"))
+        self.assertNotIn("thinks:", self.save.recent(1)[0]["narration"])
 
     def test_people_you_deal_with_get_a_private_thought(self):
         self.meet("Gobta")
@@ -1468,6 +1577,7 @@ class NarratorHonestyTests(unittest.TestCase):
 
     def test_the_games_own_notes_and_unrolled_arrivals_are_flagged(self):
         for leak in ("SCENE DESCRIPTION:", "Vine, a male Slime (level 1), HP 13/13 (unhurt), power EP 3,000 (D).",
+                     "You are a level 1 male Goblin in Capital City Tempest.",
                      "Your HP is 14/14.", "It is Day 1 08:00.", "No mechanical event occurs.",
                      "The story will begin when you input a player action."):
             self.assertTrue(self.flagged(leak, None)[0].startswith("copied the game's notes"), leak)

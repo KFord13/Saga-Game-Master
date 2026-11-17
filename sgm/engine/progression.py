@@ -71,20 +71,26 @@ def qualifies(state, e):
             and p.get("feats", 0) >= int(e.get("requires_feats") or 0))
 
 
-def needs_text(e, meta):
-    pw = meta.get("power", {})
-    parts = [f"{pw.get('unit', 'power')} {e['min_power']:,}"] if e.get("min_power") else []
-    if e.get("requires_item"):
+def needs_text(e, meta, state=None):
+    """What an evolution still needs. With the state, each condition says how far along the player is and
+    met conditions are left out."""
+    pw, p = meta.get("power", {}), (state or {}).get("player")
+    have = lambda now, need, text: (None if now >= need else f"{text} (you have {now:,})") if p else text
+    parts = [have(p["power"] if p else 0, e["min_power"], f"{pw.get('unit', 'power')} {e['min_power']:,}")] if e.get("min_power") else []
+    if e.get("requires_item") and not (p and tracker.find_exact(p["inventory"], e["requires_item"])):
         parts.append(f"a {e['requires_item']}")
     if e.get("requires_quest"):
-        parts.append(f"{e['requires_quest']} completed quest{'s' if int(e['requires_quest']) != 1 else ''}")
-    if e.get("requires_named"):
+        n = int(e["requires_quest"])
+        done = sum(q["status"] == "completed" for q in state["quests"]) if p else 0
+        parts.append(have(done, n, f"{n} completed quest{'s' if n != 1 else ''}"))
+    if e.get("requires_named") and not (p and (p.get("named") or {}).get("kind") == "master"):
         parts.append("a name given by someone far stronger")
     if e.get("requires_souls"):
-        parts.append(f"{int(e['requires_souls']):,} souls")
+        parts.append(have(p.get("souls", 0) if p else 0, int(e["requires_souls"]), f"{int(e['requires_souls']):,} souls"))
     if e.get("requires_feats"):
         n = int(e["requires_feats"])
-        parts.append(f"{n} victor{'ies' if n != 1 else 'y'} over stronger foes")
+        parts.append(have(p.get("feats", 0) if p else 0, n, f"{n} victor{'ies' if n != 1 else 'y'} over stronger foes"))
+    parts = [x for x in parts if x]
     return f"{e['to']} needs " + (", ".join(parts) or "nothing more")
 
 
@@ -123,6 +129,8 @@ def evolve(state, meta, rng, evo, R):
         what = f"evolved from {p['race']} into {evo['to']}"
         R.lines.append(f"[WORLD VOICE] Evolution complete. Race: {p['race']} -> {evo['to']}.")
         p["race"] = evo["to"]
+        if p.get("nameless"):
+            p["name"] = f"Nameless {p['race']}"    # what they are is all anyone can call them
     mult = evo.get("power_mult") or 1
     mult = round(rng.uniform(*mult), 1) if isinstance(mult, list) else float(mult)     # [4, 10]: talent decides
     new = int(p["power"] * mult) + int(evo.get("power_add") or 0)

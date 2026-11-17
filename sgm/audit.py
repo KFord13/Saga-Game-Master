@@ -36,7 +36,7 @@ PATTERNS = [(re.compile(p, re.I), label) for p, label in [
 LEAKS = [re.compile(p) for p in (
     r"^\W*(?:SCENE|WORLD STATE|WORLD NOTES|YOU ARE|INVENTORY|ENGINE RESULT|PLAYER ATTEMPT|PLAYER SAID|CARDS|RECENT FACTS|"
     r"STORY SO FAR|PEOPLE HERE|ACTIVE QUESTS|STYLE REFERENCE|AUTHOR'S NOTE|PLOT ESSENTIALS)\b",
-    r"\bHP (?:is )?\d+ ?/ ?\d+", r"\(level \d+\)", r"\bDay \d+,? \d{1,2}:\d\d\b", r"[\d,]{3,} ?\([A-FS]\+?\)",
+    r"\bHP (?:is )?\d+ ?/ ?\d+", r"\(level \d+\)", r"(?i)\b(?:you are|you're) a level \d+\b", r"\bDay \d+,? \d{1,2}:\d\d\b", r"[\d,]{3,} ?\([A-FS]\+?\)",
     r"(?i)\b(?:the engine|engine result|mechanical event|player (?:action|character|input|attempt)|the narrator)\b")]
 # Objects a narrator loves to conjure. Allowed only if the word is in the scene, inventory, cards or your text.
 OBJECT_WORDS = {"sword", "dagger", "knife", "axe", "bow", "arrow", "spear", "wand", "shield", "armor", "armour",

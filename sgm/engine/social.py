@@ -3,7 +3,7 @@
 import re
 
 from .. import llm, scene, tracker, world
-from .prompts import QUEST_PROMPT, QUEST_SCHEMA
+from .prompts import NAME_PROMPT, NAME_SCHEMA, QUEST_PROMPT, QUEST_SCHEMA
 from .progression import award_xp, next_race, sync_subordinate
 from .combat import get_foe
 
@@ -92,6 +92,35 @@ def name_npc(save, state, meta, npc, new, R):
         R.facts.append(f"{p['name']} and {old} shared a name as equals; they are now called {new}.")
     drain(state, meta, cost, R)
     return None
+
+
+GIVEN_NAME = re.compile(r"[A-Z][a-z]{1,11}(?:[ -][A-Z][a-z]{1,11})?")
+
+
+def give_name(save, state, meta, namer, rng):
+    """The name a namer gives the nameless player. The model suggests it in the namer's voice; the engine
+    only takes a real new name (one or two capitalized words, not taken by anyone in this world or this
+    save, not an ordinary word). Otherwise it falls back to world.json `naming.names`. None if nothing fits."""
+    index, p = save.index(), state["player"]
+    taken = ({c["name"].lower() for c in index.cards} | {w.lower() for c in index.cards for w in c["name"].split()}
+             | {n["name"].lower() for n in state["scene"]["npcs"]} | {s["name"].lower() for s in state.get("subordinates", [])}
+             | {d.lower() for d in state["dead"]} | set(tracker.tokens(namer["name"])))
+    plain_words = {"hope", "brave", "light", "shadow", "storm", "star", "slime", "goblin", "wolf", "demon", "lord", "king"}
+    fits = lambda n: (bool(GIVEN_NAME.fullmatch(n)) and n.lower() not in taken
+                      and not any(w.lower() in plain_words or w.lower() in taken for w in re.split(r"[ -]", n)))
+    card = index.find(namer["name"])
+    msgs = [{"role": "system", "content": NAME_PROMPT.format(
+                namer=namer["name"], world=meta["title"], kind=p["race"] + (f" ({p['gender']})" if p.get("gender") else ""),
+                card=scene.trim_sentence(card["text"], 400) if card and card["kind"] == "character" else namer.get("desc", ""))},
+            {"role": "user", "content": "The name:"}]
+    for _ in range(2):
+        raw = llm.json_chat(msgs, NAME_SCHEMA, temperature=0.9) or {}
+        name = str(raw.get("name") or "").strip().strip('"\'.!')
+        name = name[:1].upper() + name[1:]
+        if fits(name):
+            return name
+    spare = [n for n in (meta.get("naming") or {}).get("names", []) if fits(n)]
+    return rng.choice(spare) if spare else None
 
 
 # ---------------------------------------------------------------- quests

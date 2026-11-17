@@ -859,7 +859,8 @@
         "Thought Acceleration",
         "Analytical Appraisal",
         "Parallel Calculation"
-      ]
+      ],
+      "suggest": "Suggestion."
     },
     "Ciel": {
       "answer": "Answer.",
@@ -868,7 +869,8 @@
         "Thought Acceleration",
         "Analytical Appraisal",
         "Future Prediction"
-      ]
+      ],
+      "suggest": "Suggestion."
     },
     "Manas": {
       "answer": "Answer.",
@@ -877,7 +879,8 @@
         "Thought Acceleration",
         "Analytical Appraisal",
         "Future Prediction"
-      ]
+      ],
+      "suggest": "Suggestion."
     }
   },
   "party": {
@@ -931,7 +934,31 @@
     "equal_cost_ratio": 0.05,
     "min_disposition": 2,
     "sleep_ratio": 0.2,
-    "sleep_minutes": 4320
+    "sleep_minutes": 4320,
+    "evolve_on_naming": true,
+    "evolve_sleep_minutes": 480,
+    "names": [
+      "Aoba",
+      "Kaede",
+      "Hotaru",
+      "Tsubaki",
+      "Kirin",
+      "Hayate",
+      "Mizuki",
+      "Akane",
+      "Kohaku",
+      "Rikka",
+      "Touya",
+      "Nagi",
+      "Suzume",
+      "Ibuki",
+      "Kazane",
+      "Tokiha",
+      "Raiga",
+      "Shizuri",
+      "Yukari",
+      "Homura"
+    ]
   },
   "souls": {
     "per_power": 100

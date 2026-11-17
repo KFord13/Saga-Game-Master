@@ -15,6 +15,7 @@ COMMANDS = [
     ("/essentials", "[TEXT]", "Plot Essentials: background the narrator always knows"),
     ("/notes", "[TEXT]", "your own notebook: add a note, or read them (never sent to the model)"),
     ("/export", "", "write the whole story to a markdown file"),
+    ("/hint", "", "what you could do next, with the words to type (no time passes)"),
     ("/stats", "", "your character sheet"),
     ("/inventory", "", "what you are carrying (also /inv, /i)"),
     ("/quests", "", "your quests (also /q)"),
@@ -145,7 +146,7 @@ def show_stats(state, meta):
     print("Subordinates: " + (", ".join(f"{s['name']} ({s.get('race') or '?'}, at {s['home']})" for s in subs)
                               or "none (name someone weaker than you to make one)"))
     for e in engine.open_evolutions(state, meta):
-        print(("  ready: " if engine.qualifies(state, e) else "  ") + engine.needs_text(e, meta))
+        print(("  ready: " if engine.qualifies(state, e) else "  ") + engine.needs_text(e, meta, state))
 
 
 TEXTS = {   # the player's own texts for the narrator: (title, limit in config, what it is for)
@@ -258,6 +259,10 @@ def play(save):
                 print(f"The story is written to {export_story(save)}")
             elif cmd == "debug":
                 print(debuglog.report())
+            elif cmd in ("hint", "hints"):
+                st = tracker.ensure_state(state)
+                print("\nHINTS\n" + ("\n".join("- " + t[0].upper() + t[1:] for t in engine.suggestions(save, st, save.meta()))
+                                     if st["scene"] else "- Take any action to begin."))
             elif cmd == "scene":
                 st = tracker.ensure_state(state)
                 print("\n" + (scene.scene_text(st["scene"]) if st["scene"] else "No scene yet. Take any action."))

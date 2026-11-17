@@ -596,5 +596,59 @@
     "[LOOK] The character takes in their surroundings."
    ]
   ]
+ ],
+ "12-nameless-naming (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "Capital City Tempest",
+   14,
+   [
+    "[SCENE] Rimuru notices you, a newcomer, and walks over to speak with you."
+   ]
+  ],
+  [
+   "talk to Rimuru",
+   "narrated",
+   10,
+   "Capital City Tempest",
+   14,
+   [
+    "[TALK] Nameless Goblin speaks with Rimuru.",
+    "[THOUGHT] Rimuru is friendly toward you."
+   ]
+  ],
+  [
+   "help Rimuru carry the crates",
+   "narrated",
+   30,
+   "Capital City Tempest",
+   14,
+   [
+    "[HELP] Nameless Goblin helps Rimuru.",
+    "[THOUGHT] Rimuru trusts you."
+   ]
+  ],
+  [
+   "Rimuru, will you give me a name?",
+   "narrated",
+   490,
+   "Capital City Tempest",
+   14,
+   [
+    "[NAMING] Rimuru gives the Goblin with no name a name: Kirin.",
+    "[WORLD VOICE] Name acquired: Kirin.",
+    "[NAMING] Rimuru names Kirin, and the name binds Kirin to them as their subordinate.",
+    "[WORLD VOICE] Existence Value increased from 900 to 1,800.",
+    "[WORLD VOICE] Rank increased to E.",
+    "[WORLD VOICE] Evolution begins. Kirin falls into a deep sleep (8h 00m).",
+    "[WORLD VOICE] Evolution complete. Race: Goblin -> Hobgoblin.",
+    "[WORLD VOICE] Existence Value increased from 1,800 to 5,400.",
+    "[WORLD VOICE] Rank increased to D.",
+    "[WORLD VOICE] Skill acquired: Thought Communication.",
+    "[THOUGHT] Rimuru is loyal to you."
+   ]
+  ]
  ]
 }

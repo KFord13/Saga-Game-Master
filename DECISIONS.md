@@ -34,6 +34,20 @@ Measured in Phase 1 on the same scenarios: 12,288 is 97% GPU, 41 tokens a second
 room for 30,758 characters of story cards; 8,192 is 100% GPU, 49 tokens a second, 6.1 s per turn, room for
 16,422 characters. No prompt was cut at either size.
 
+## The RPG update (asked 2026-11-17)
+The owner asked for a more RPG-like game in the spirit of Baldur's Gate 3: ASCII art and effects, deeper stats and
+inventory, a little more character customization (including starting with no name), a starting quest unique to each
+starting place, Raphael working as a personal game narrator, and evolutions that work like in the anime.
+
+| # | Question | Decision |
+|---|---|---|
+| D9 | How deep the stats go | **Full BG3-style:** point-buy (27 points, 8 to 15) plus +2/+1 where you like, 18 skills with proficiencies from your class, the engine picks the skill from what you type (no model time), saving throws on the sheet. |
+| D10 | Who names a nameless player | **The namer chooses:** the model suggests a name in the namer's voice; the engine only takes a real, new name (else world.json `naming.names`). |
+| D11 | Weight and carry limit | **Show weight, no penalty.** |
+| D12 | ASCII art | **Rich:** a picture of each new place, the race portrait on the character sheet, big art for evolution, naming, level up, quests and death, plus effects. |
+
+Needs owner review: the spare names in world.json `naming.names` (used when the namer's suggestion is not a real new name).
+
 ## Open points (not decided yet)
 
 - Model (Phase 4, 2026-11-17): the recommendation is to keep Wayfarer-12B Q3_K_M as narrator and director
