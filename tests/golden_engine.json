@@ -650,5 +650,48 @@
     "[THOUGHT] Rimuru is loyal to you."
    ]
   ]
+ ],
+ "13-start-quest (kill)": [
+  [
+   "[The story begins.]",
+   "narrated",
+   0,
+   "The Great Jura Forest",
+   14,
+   [
+    "[SCENE] Direwolf tracks circle a small goblin village, and its elder begs any passer-by for help.",
+    "[QUEST] New quest: 'Wolves at the Village Edge' from a goblin village elder: Drive off the starving direwolf that prowls the village and bring back medicinal moss for the wounded."
+   ]
+  ],
+  [
+   "attack the starving direwolf",
+   "narrated",
+   5,
+   "The Great Jura Forest",
+   14,
+   [
+    "[ATTACK] Vine attacks a starving direwolf (95% to hit): d20(15) +2 STR +2 PROF +5 TIER +2 WEAPON = 26 vs AC 12 -> HIT | damage 7 with tier scaling = 21",
+    "[RESULT] a starving direwolf is DEFEATED.",
+    "[SOULS] +12 souls (12 gathered).",
+    "[XP] +40 XP.",
+    "[LOOT] a starving direwolf leaves behind: fang.",
+    "[LOOT] Vine takes 9 coins from a starving direwolf (purse: 9 coins).",
+    "[QUEST] 'Wolves at the Village Edge': objective done: Defeat a starving direwolf"
+   ]
+  ],
+  [
+   "take the medicinal moss",
+   "narrated",
+   1,
+   "The Great Jura Forest",
+   14,
+   [
+    "[TAKE] Vine picks up the clump of medicinal moss. It is now in the inventory.",
+    "[QUEST] 'Wolves at the Village Edge': objective done: Obtain a clump of medicinal moss",
+    "[QUEST COMPLETE] 'Wolves at the Village Edge' (reward: 50 XP)",
+    "[XP] +50 XP.",
+    "[REWARD] healing potion."
+   ]
+  ]
  ]
 }

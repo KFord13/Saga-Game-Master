@@ -66,8 +66,10 @@ class Mock:
         return self.drafts.pop(0) if self.drafts else "You stand in the damp cave."
 
 
-def make_save(slot=1, location="Wild"):
+def make_save(slot=1, location="Wild", start_quest=False):
     meta, cards = world.load_world("tensura")
+    if not start_quest:
+        meta.pop("start_quests", None)        # most tests start from a quiet opening; the start quest has its own tests
     it = iter(["Vine", "0", "0", "0", "0", "0", "0", "", "", "auto"])     # name, gender, race...
     player, pins, intro = chargen.create_character(meta, cards, input_fn=lambda _p: next(it))
     state = {"story": meta["title"], "player": player, "location": location,
@@ -1524,6 +1526,80 @@ class StrictGameTests(unittest.TestCase):
         self.assertTrue(tracker.name_match("the knives", "knife") or tracker.name_match("knife", "rusty knife"))
         self.assertTrue(tracker.name_match("sword", "iron sword"))
         self.assertFalse(tracker.name_match("sword", "dagger"))
+
+
+class StartQuestTests(unittest.TestCase):
+    """Every starting place opens with its own small job (world.json `start_quests`)."""
+    def setUp(self):
+        self.m = Mock()
+        self.real = (llm.json_chat, llm.generate, config.AUDIT)
+        llm.json_chat, llm.generate = self.m.json_chat, self.m.generate
+        config.AUDIT = "rules"
+        self.addCleanup(lambda: setattr(config, "AUDIT", self.real[2]))
+        self.addCleanup(lambda: setattr(llm, "generate", self.real[1]))
+        self.addCleanup(lambda: setattr(llm, "json_chat", self.real[0]))
+
+    def start(self, place, **player):
+        save = make_save(location=place, start_quest=True)
+        self.addCleanup(save.close)
+        st = save.state()
+        st["player"].update(player)
+        save.update_state(st)
+        self.m.scenes.append({**CAVE, "items": [], "npcs": []})
+        engine.begin(save, random.Random(1))
+        return save
+
+    def test_every_starting_place_has_a_small_clear_job(self):
+        meta, cards = world.load_world("tensura")
+        places = {c["name"] for c in cards if c["chargen"] and c["kind"] == "location" and not c.get("deprecated")}
+        self.assertEqual(set(meta["start_quests"]), places)
+        wares = {w["name"] for w in meta["price_list"]}
+        for place, q in meta["start_quests"].items():
+            self.assertTrue(q["title"] and q["giver"] and q["summary"] and q["situation"], place)
+            self.assertTrue(1 <= len(q["objectives"]) <= 3, place)
+            self.assertTrue(all(o["type"] in ("kill", "obtain", "talk", "reach") for o in q["objectives"]), place)
+            self.assertTrue(all(i["name"] in wares for i in q.get("reward_items", [])), place)
+            self.assertNotIn("\u2014", json.dumps(q, ensure_ascii=False), place)
+
+    def test_the_opening_hands_out_the_job_and_places_its_people_and_things(self):
+        save = self.start("Capital City Tempest", techniques=["Raphael"])
+        st = save.state()
+        q = st["quests"][0]
+        self.assertEqual((q["title"], q["giver"], q["status"]), ("Hands for the Supply Wagons", "Rigurd", "active"))
+        names = [n["name"] for n in st["scene"]["npcs"]]
+        self.assertIn("Rigurd", names)
+        self.assertIn("a hobgoblin quartermaster", names)
+        self.assertIn("sack of healing herbs", [i["name"] for i in scene.visible_items(st["scene"])])
+        self.assertNotIn("Rimuru notices you", save.db.execute("SELECT engine_text FROM turns").fetchone()[0])   # the giver greets
+        text = save.db.execute("SELECT engine_text FROM turns ORDER BY id DESC LIMIT 1").fetchone()[0]
+        self.assertIn("[SCENE] Supply wagons have just rolled into the plaza", text)
+        self.assertIn("[QUEST] New quest: 'Hands for the Supply Wagons' from Rigurd", text)
+        self.assertIn("Raphael suggests: for 'Hands for the Supply Wagons', obtain a sack of healing herbs. Type: take sack of healing herbs", text)
+        self.assertEqual(st["seeds"], [])                                       # everything was placed
+
+    def test_finishing_it_pays_and_the_giver_trusts_you_enough_to_name_you(self):
+        save = self.start("Capital City Tempest", coins=0)
+        for action, text in ((A("take", item="sack of healing herbs"), "take the herbs"),
+                             (A("talk", target="hobgoblin quartermaster"), "talk to the quartermaster")):
+            self.m.actions.append(action)
+            engine.take_turn(save, text)
+        st = save.state()
+        p = st["player"]
+        self.assertEqual(st["quests"][0]["status"], "completed")
+        self.assertEqual(p["coins"], 30)
+        potion = tracker.find(p["inventory"], "healing potion")
+        self.assertEqual(potion["effect"], {"heal": 10})                        # the shop's own item, with its effect
+        mem = st["npcs"][tracker.memory_key(st, "Rigurd", st["location"])]
+        self.assertGreaterEqual(mem["disposition"], save.meta()["naming"]["min_disposition"])
+
+    def test_the_foe_in_a_start_job_is_weak_and_a_loaded_game_gets_no_second_job(self):
+        save = self.start("The Great Jura Forest", power=3000)
+        st = save.state()
+        wolf = tracker.find(st["scene"]["npcs"], "a starving direwolf")
+        self.assertEqual((wolf["hostile"], wolf["power"]), (True, 1200))            # 40% of the player's power
+        self.m.scenes.append({**CAVE, "items": [], "npcs": []})
+        engine.begin(save)                                                           # begin again: still one job
+        self.assertEqual(len(save.state()["quests"]), 1)
 
 
 class NarratorHonestyTests(unittest.TestCase):

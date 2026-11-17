@@ -1,0 +1,78 @@
+{
+  "title": "A starting quest in the Great Jura Forest",
+  "why": "The owner asked for a clear first direction: every starting place opens with its own small job, its giver and targets placed by the engine, and a reward.",
+  "start_quest": true,
+  "meta": {
+    "encounters": null
+  },
+  "character": {
+    "name": "Vine",
+    "race": "Goblin",
+    "class": "Swordsmen",
+    "style": "Fighter",
+    "power": 3000,
+    "gender": "male"
+  },
+  "start": {
+    "location": "The Great Jura Forest",
+    "scene": {
+      "summary": "A clearing at the edge of a small goblin village. Huts of branches and mud stand under tall trees.",
+      "features": [
+        "huts of branches and mud",
+        "a cooking fire",
+        "tall old trees"
+      ],
+      "items": [],
+      "npcs": [],
+      "exits": [
+        {
+          "label": "a deer path into the forest",
+          "leads_to": "Deeper forest"
+        }
+      ]
+    },
+    "expect": {
+      "outcome": "narrated",
+      "present": [
+        "a goblin village elder",
+        "a starving direwolf"
+      ],
+      "engine_has": [
+        "[QUEST] New quest: 'Wolves at the Village Edge'"
+      ]
+    }
+  },
+  "turns": [
+    {
+      "input": "attack the starving direwolf",
+      "mock": {
+        "kind": "attack",
+        "target": "a starving direwolf"
+      },
+      "until": "DEFEATED",
+      "max": 6,
+      "expect": {
+        "outcome": "narrated",
+        "kind": "attack"
+      }
+    },
+    {
+      "input": "take the medicinal moss",
+      "mock": {
+        "kind": "take",
+        "item": "a clump of medicinal moss"
+      },
+      "expect": {
+        "outcome": "narrated",
+        "kind": "take",
+        "engine_has": [
+          "[QUEST COMPLETE] 'Wolves at the Village Edge'",
+          "[REWARD] healing potion."
+        ],
+        "has_items": [
+          "healing potion"
+        ]
+      }
+    }
+  ]
+}

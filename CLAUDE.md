@@ -53,6 +53,11 @@ result the engine already decided. It never decides what exists or what happened
   (reap). Subordinates (state["subordinates"]) wait where they were named, or follow in the party.
   Openings (world.json `opening`): fixed world text is shown by the engine (Result.lead); the greeter is
   picked by the engine (first character the start place's card names), never by the narrator.
+  Start quests (world.json `start_quests`, keyed by starting place): social.start_quest makes the quest and
+  seeds its giver and targets in begin() before the opening scene is built (a ready-made scene gets them
+  too); kill targets have power_ratio of the player's power; rewards (reward_coins, reward_items, a shop
+  item keeps its effect) are paid in finish_quests. With a start quest there is no general greeter. Tests
+  and playtests start without one unless they ask (make_save(start_quest=True), scenario "start_quest").
 - cards.py: only keyword-matched cards reach the narrator, within config.CARD_CHAR_BUDGET; matches with
   no room left go in as their opening sentence. Card count does not cost context, generic keys do.
 - tracker.py: inventory, quests, journal, places, story digest, name matching.

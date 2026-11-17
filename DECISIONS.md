@@ -46,7 +46,7 @@ starting place, Raphael working as a personal game narrator, and evolutions that
 | D11 | Weight and carry limit | **Show weight, no penalty.** |
 | D12 | ASCII art | **Rich:** a picture of each new place, the race portrait on the character sheet, big art for evolution, naming, level up, quests and death, plus effects. |
 
-Needs owner review: the spare names in world.json `naming.names` (used when the namer's suggestion is not a real new name).
+Needs owner review: the 18 starting jobs in world.json `start_quests` (lore placement is the owner's call), and the spare names in world.json `naming.names` (used when the namer's suggestion is not a real new name).
 
 ## Open points (not decided yet)
 

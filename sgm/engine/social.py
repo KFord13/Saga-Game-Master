@@ -155,9 +155,41 @@ def make_quest(save, state, meta, rng):
     return q
 
 
+def start_quest(state, meta, sq):
+    """The starting place's own first job (world.json `start_quests`, keyed by place): fixed data, so every new game
+    there begins with a clear, easy direction. The engine places its giver and its targets in the opening scene;
+    hostile targets are weak (power_ratio of the player's power)."""
+    here, p = state["location"], state["player"]
+    verbs = {"kill": "Defeat", "obtain": "Obtain", "talk": "Speak with", "reach": "Travel to"}
+    q = tracker.new_quest(state, sq["title"], sq["giver"], sq["summary"],
+                          [{"text": f"{verbs[o['type']]} {o['target']}", "type": o["type"], "target": o["target"]}
+                           for o in sq["objectives"]], int(sq.get("reward_xp") or 30), here)
+    q.update({"giver_at": here, **{k: sq[k] for k in ("reward_coins", "reward_items") if sq.get(k)}})
+    state["seeds"].append({"location": here, "kind": "npc", "name": sq["giver"], "desc": sq.get("giver_desc", ""),
+                           "hostile": False, "power": sq.get("giver_power"), "quest": q["id"]})
+    for o in sq["objectives"]:
+        if o["type"] == "obtain":
+            state["seeds"].append({"location": here, "kind": "item", "name": re.sub(r"^(?:a|an|the) ", "", o["target"]),
+                                   "desc": o.get("desc", ""), "quest": q["id"]})      # "the sack", never "the a sack"
+        elif o["type"] in ("kill", "talk"):
+            state["seeds"].append({"location": here, "kind": "npc", "name": o["target"], "desc": o.get("desc", ""),
+                                   "hostile": o["type"] == "kill", "quest": q["id"],
+                                   "power": max(50, int(p["power"] * float(o.get("power_ratio", 0.4)))) if o["type"] == "kill" else None})
+    tracker.remember(state, sq["giver"], here, 0, f"gave you the job '{q['title']}'")
+    return q
+
+
 def finish_quests(state, progress_lines, completed, R, meta=None):
     R.lines += progress_lines
+    p = state["player"]
     for q in completed:
         award_xp(state["player"], q["reward_xp"], R.lines, meta)
+        if q.get("reward_coins"):
+            p["coins"] = p.get("coins", 0) + int(q["reward_coins"])
+            R.lines.append(f"[REWARD] +{int(q['reward_coins'])} coins.")
+        for it in q.get("reward_items", []):          # a shop item keeps its description and effect
+            ware = tracker.find_exact(scene.wares(meta or {}), it["name"]) or {}
+            tracker.add_item(p["inventory"], it["name"], 1, it.get("desc") or ware.get("desc", ""), it.get("effect") or ware.get("effect"))
+            R.lines.append(f"[REWARD] {it['name']}.")
         R.facts.append(f"Quest completed: {q['title']}.")
         tracker.remember(state, q["giver"], q.get("giver_at", ""), 2, f"you finished their job '{q['title']}'")

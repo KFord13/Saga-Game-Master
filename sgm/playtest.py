@@ -78,6 +78,8 @@ def sandbox(seed):
 def new_game(spec, slot=1, seed=1):
     """A fresh save from a scenario's "world", "meta", "character" and "start". Call it inside sandbox()."""
     meta, cards = world.load_world(spec.get("world", "tensura"))
+    if not spec.get("start_quest"):
+        meta.pop("start_quests", None)        # a scenario tests one thing; it asks for the start quest when it wants it
     merge(meta, spec.get("meta") or {})
     ch, start = spec.get("character") or {}, spec["start"]
     style = ch.get("style", "Fighter")

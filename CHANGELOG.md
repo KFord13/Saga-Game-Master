@@ -16,6 +16,12 @@ The RPG update, part 1: Raphael, hints, and starting without a name
   power grows, and if your race has a step that needs a name (Goblin to Hobgoblin, Direwolf to Tempest Wolf,
   Ogre to Kijin...) you evolve right away, in an 8-hour deep sleep. world.json `naming`: evolve_on_naming,
   evolve_sleep_minutes, names.
+- Every starting place opens with its own small job (18 of them, world.json `start_quests`): Rigurd in
+  Tempest needs hands for the supply wagons, Fuze in Blumund wants a sealed report carried to Tempest, a goblin
+  elder in the Jura Forest begs for help against a starving direwolf, and so on. The giver and the targets are
+  placed by the game in the opening scene, any foe is weak, and finishing pays coins or a useful item and earns
+  the giver's trust (enough to ask a named giver for a name). The job's giver greets you instead of the ruler.
+  Playtest scenario 13 plays one (0 failed checks with the real model).
 - New playtest scenario 12: a nameless Goblin is named by Rimuru and becomes a Hobgoblin. With the real model:
   0 failed checks; Rimuru named the Goblin "Vyura".
 - Fixed: NPC thoughts that talk about the thinker in the third person are dropped; "you are a level 1

@@ -7,7 +7,8 @@ import httpx
 
 from .. import config, debuglog, llm, tracker, ui
 from .base import OPENING, Result, player_said, speech
-from .advisors import advisor_speech
+from .advisors import advisor_notices, advisor_speech
+from .social import start_quest
 from .world_sim import new_scene
 from .actions import hint, intent_text, read_action, resolve
 from .narration import LEFT_OUT, build_prompt, narrate, npc_thought
@@ -118,10 +119,19 @@ def begin(save, rng=None, scene=None):
     meta = save.meta()
     llm.take_calls()
     tracker.place(state, state["location"])
+    first = (meta.get("start_quests") or {}).get(state["location"]) if not state["quests"] else None
+    quest = start_quest(state, meta, first) if first else None       # before the scene: its people are placed in it
     if scene is None:
         new_scene(save, state, meta, rng or random.Random(), state["location"])
     else:
         state["scene"] = scene
+        for s in [s for s in state["seeds"] if s["location"].lower() == state["location"].lower()]:
+            state["seeds"].remove(s)                  # a ready-made scene gets the quest's people and things too
+            if s["kind"] == "npc":
+                scene["npcs"].append({"name": s["name"], "desc": s.get("desc", ""), "hostile": s.get("hostile", True),
+                                      "power": s.get("power"), "fresh": True})
+            else:
+                scene["items"].append({"name": s["name"].lower(), "desc": s.get("desc", ""), "hidden": False})
     tracker.add_fact(state, f"{state['player']['name']} begins the story at {state['location']}.")
     R = Result()
     intro, opening = save.get_kv("intro"), meta.get("opening")
@@ -130,11 +140,17 @@ def begin(save, rng=None, scene=None):
     else:                       # the world's own words (world.json "opening"), then who you are, then the narrator
         text = opening.get("awakening") or "{intro}"
         R.lead = text.replace("{intro}", intro) if "{intro}" in text else text + "\n\n" + intro
-        who = opening.get("greeter") and greeter(save, state)
+        who = opening.get("greeter") and not quest and greeter(save, state)     # a start job's giver is the local who greets
         if who:
             if not tracker.find(state["scene"]["npcs"], who["name"]):
                 state["scene"]["npcs"].append({"name": who["name"], "desc": who["text"][:100], "hostile": False,
                                                "power": (who.get("stats") or {}).get("power"), "fresh": True})
             R.lines = [f"[SCENE] {who['name']} notices you, a newcomer, and walks over to speak with you."]
             tracker.add_fact(state, f"{who['name']} came over to greet {state['player']['name']}, a newcomer.")
+    if quest:
+        R.lines += [f"[SCENE] {first['situation']}" if first.get("situation") else "",
+                    f"[QUEST] New quest: '{quest['title']}' from {quest['giver']}: {quest['summary']}"]
+        R.lines = [l for l in R.lines if l]
+        tracker.add_fact(state, f"{quest['giver']} asked {state['player']['name']} for help: {quest['title']}.")
+        advisor_notices(save, state, meta, R)          # Raphael and the like: the first step, unasked
     return run_turn(save, OPENING, R, state, {"player_text": OPENING, "action": {"kind": "opening"}, "parse_seconds": 0})

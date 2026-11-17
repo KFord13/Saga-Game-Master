@@ -57,6 +57,10 @@ numbers below are the new plan's numbers.
 - Scenes are still rebuilt from scratch on every arrival (Phase 5).
 - resolve() is one 430-line function (actions.py). Split it by action when a phase has to touch it.
 
+## Found in the RPG update (0.14.0)
+- The narrator sometimes describes the moment before the result instead of the result: a direwolf killed in
+  one hit was narrated as charging, "this will be a fight for survival" (scenario 13, real model).
+
 ## Found in Phase 4
 - The audit misses invented places built from allowed words: "the blacksmith's shop" passes because a shop
   word (the market stall) is in the scene. And a name inside quotes that is not speech (a nameplate reading

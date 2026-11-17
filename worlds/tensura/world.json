@@ -1048,5 +1048,386 @@
         ]
       }
     ]
+  },
+  "start_quests": {
+    "Capital City Tempest": {
+      "title": "Hands for the Supply Wagons",
+      "giver": "Rigurd",
+      "giver_desc": "the hobgoblin chief who runs the city's daily affairs",
+      "situation": "Supply wagons have just rolled into the plaza, and Rigurd, the hobgoblin chief, is short of hands.",
+      "summary": "Rigurd needs the healing herbs from the last wagon brought to the quartermaster before they spoil.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a sack of healing herbs"
+        },
+        {
+          "type": "talk",
+          "target": "a hobgoblin quartermaster"
+        }
+      ],
+      "reward_xp": 40,
+      "reward_coins": 30,
+      "reward_items": [
+        {
+          "name": "healing potion"
+        }
+      ]
+    },
+    "Kingdom of Blumund": {
+      "title": "A Report for Tempest",
+      "giver": "Fuze",
+      "giver_desc": "the guild master of Blumund's Freedom Association branch",
+      "situation": "In the guild hall, the guild master Fuze is looking for someone nobody would suspect of carrying secrets.",
+      "summary": "Fuze wants a sealed report collected from the guild clerk and carried to Capital City Tempest.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a sealed report"
+        },
+        {
+          "type": "reach",
+          "target": "Capital City Tempest"
+        }
+      ],
+      "reward_xp": 50,
+      "reward_coins": 40
+    },
+    "The Great Jura Forest": {
+      "title": "Wolves at the Village Edge",
+      "giver": "a goblin village elder",
+      "giver_desc": "a frail old goblin leaning on a gnarled stick",
+      "situation": "Direwolf tracks circle a small goblin village, and its elder begs any passer-by for help.",
+      "summary": "Drive off the starving direwolf that prowls the village and bring back medicinal moss for the wounded.",
+      "objectives": [
+        {
+          "type": "kill",
+          "target": "a starving direwolf",
+          "power_ratio": 0.4
+        },
+        {
+          "type": "obtain",
+          "target": "a clump of medicinal moss"
+        }
+      ],
+      "reward_xp": 50,
+      "reward_items": [
+        {
+          "name": "healing potion"
+        }
+      ]
+    },
+    "Wild": {
+      "title": "The Wounded Traveler",
+      "giver": "a wounded traveler",
+      "giver_desc": "a traveler with a bandaged leg, sitting against a tree",
+      "situation": "A wounded traveler sits by the path, too weak to go on alone.",
+      "summary": "Find the traveler's dropped waterskin and drive off the wild beast that has been circling them.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a dropped waterskin"
+        },
+        {
+          "type": "kill",
+          "target": "a prowling wild boar",
+          "power_ratio": 0.4
+        }
+      ],
+      "reward_xp": 40,
+      "reward_coins": 20
+    },
+    "The Armed Nation of Dwargon": {
+      "title": "Ore for the Forge",
+      "giver": "a dwarven smith",
+      "giver_desc": "a broad dwarf with soot in his beard",
+      "situation": "By the great gate, a dwarven smith curses at a late delivery of magic ore.",
+      "summary": "Find the sack of magic ore left by the gate and tell the gate guard it has arrived.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a sack of magic ore"
+        },
+        {
+          "type": "talk",
+          "target": "a dwarven gate guard"
+        }
+      ],
+      "reward_xp": 50,
+      "reward_items": [
+        {
+          "name": "dagger"
+        }
+      ]
+    },
+    "Kingdom of Ingrassia": {
+      "title": "Registering as an Adventurer",
+      "giver": "a Freedom Association receptionist",
+      "giver_desc": "a neat young woman behind the registration desk",
+      "situation": "At the Freedom Association headquarters, newcomers may register as adventurers once they prove themselves.",
+      "summary": "Speak with the registration officer, then defeat the horned rabbit kept in the training yard.",
+      "objectives": [
+        {
+          "type": "talk",
+          "target": "a registration officer"
+        },
+        {
+          "type": "kill",
+          "target": "a horned rabbit",
+          "power_ratio": 0.3
+        }
+      ],
+      "reward_xp": 40,
+      "reward_coins": 30
+    },
+    "Kingdom of Farmenas": {
+      "title": "Rebuilding Farmenas",
+      "giver": "a royal steward",
+      "giver_desc": "a tired steward in King Youm's colors",
+      "situation": "The young kingdom is rebuilding, and a royal steward hires anyone willing to work.",
+      "summary": "Bring a bundle of lumber from the yard and ask the refugee family what they still need.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a bundle of lumber"
+        },
+        {
+          "type": "talk",
+          "target": "a refugee family"
+        }
+      ],
+      "reward_xp": 40,
+      "reward_coins": 40
+    },
+    "Holy Empire of Rubiros": {
+      "title": "Holy Water for the Shrine",
+      "giver": "a church acolyte",
+      "giver_desc": "a young acolyte of the Western Holy Church",
+      "situation": "An acolyte of the Western Holy Church has lost the flask meant for the evening rite.",
+      "summary": "Find the flask of holy water and give word to the waiting pilgrim.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a flask of holy water"
+        },
+        {
+          "type": "talk",
+          "target": "a waiting pilgrim"
+        }
+      ],
+      "reward_xp": 40,
+      "reward_items": [
+        {
+          "name": "healing potion"
+        }
+      ]
+    },
+    "Golden City El Dorado": {
+      "title": "The Flickering Circle",
+      "giver": "a district warden",
+      "giver_desc": "a stern warden in Leon Cromwell's service",
+      "situation": "The magic circle that guards one district has started to flicker, and its warden is worried.",
+      "summary": "Find the cracked focus crystal and show it to the district mage.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a cracked focus crystal"
+        },
+        {
+          "type": "talk",
+          "target": "a district mage"
+        }
+      ],
+      "reward_xp": 50,
+      "reward_coins": 50
+    },
+    "Sorcerer’s Dynasty Sarion": {
+      "title": "The Lost Page",
+      "giver": "an elven scholar",
+      "giver_desc": "an elf scholar with ink on her fingers",
+      "situation": "Among the roots of the Divine Tree, an elven scholar searches for a page torn from an old spellbook.",
+      "summary": "Recover the torn spellbook page and chase off the root sprite that keeps stealing paper.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a torn spellbook page"
+        },
+        {
+          "type": "kill",
+          "target": "a mischievous root sprite",
+          "power_ratio": 0.3
+        }
+      ],
+      "reward_xp": 50,
+      "reward_coins": 40
+    },
+    "Beast Kingdom Eurazania": {
+      "title": "Might Makes Right",
+      "giver": "a beastman warrior",
+      "giver_desc": "a scarred beastman with a lion's mane",
+      "situation": "Here might makes right, and a beastman warrior challenges every newcomer to prove their worth.",
+      "summary": "Beat the young beastman in the sparring ring and claim the training token.",
+      "objectives": [
+        {
+          "type": "kill",
+          "target": "a young sparring beastman",
+          "power_ratio": 0.4
+        },
+        {
+          "type": "obtain",
+          "target": "a training token"
+        }
+      ],
+      "reward_xp": 50,
+      "reward_coins": 30
+    },
+    "The Eastern Empire": {
+      "title": "The Recruiter's Test",
+      "giver": "an imperial recruiter",
+      "giver_desc": "an officer of the Empire with a ledger under one arm",
+      "situation": "The Empire's army is recruiting, and an officer wants to see what you can do.",
+      "summary": "Defeat the training golem in the yard and report to the imperial quartermaster.",
+      "objectives": [
+        {
+          "type": "kill",
+          "target": "a training golem",
+          "power_ratio": 0.4
+        },
+        {
+          "type": "talk",
+          "target": "an imperial quartermaster"
+        }
+      ],
+      "reward_xp": 50,
+      "reward_coins": 50
+    },
+    "The City of the Forgotten Dragon": {
+      "title": "Before the Central Temple",
+      "giver": "a dragonewt priest warrior",
+      "giver_desc": "a dragonewt in temple armor",
+      "situation": "Priest warriors test every outsider before letting them near the Central Temple.",
+      "summary": "Bring a temple offering and speak with the temple guardian.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a temple offering"
+        },
+        {
+          "type": "talk",
+          "target": "a temple guardian"
+        }
+      ],
+      "reward_xp": 50,
+      "reward_items": [
+        {
+          "name": "healing potion"
+        }
+      ]
+    },
+    "The Frost Palace": {
+      "title": "A Message in the Ice",
+      "giver": "a palace maid",
+      "giver_desc": "a quiet maid of the Frost Palace",
+      "situation": "In the frozen halls of Guy Crimson's palace, a maid needs a lost message found before her master notices.",
+      "summary": "Find the frozen message and hand word of it to the palace steward.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a frozen message"
+        },
+        {
+          "type": "talk",
+          "target": "a palace steward"
+        }
+      ],
+      "reward_xp": 60,
+      "reward_coins": 40
+    },
+    "The Star Palace": {
+      "title": "The Forgotten Lantern",
+      "giver": "a celestial attendant",
+      "giver_desc": "a pale attendant in robes of light",
+      "situation": "Heaven's halls are silent, and a celestial attendant asks you to tend a lantern no one has lit in ages.",
+      "summary": "Find the star lantern and speak with the silent angel who guards the hall.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a star lantern"
+        },
+        {
+          "type": "talk",
+          "target": "a silent angel"
+        }
+      ],
+      "reward_xp": 60,
+      "reward_items": [
+        {
+          "name": "healing potion"
+        }
+      ]
+    },
+    "Demon Capital": {
+      "title": "A Demon's Contract",
+      "giver": "a demon broker",
+      "giver_desc": "a smiling lesser demon with a stack of contracts",
+      "situation": "A demon broker offers a contract to anyone bold enough to sign.",
+      "summary": "Deal with the rogue imp who stole the broker's seal, and bring the contract seal back.",
+      "objectives": [
+        {
+          "type": "kill",
+          "target": "a rogue imp",
+          "power_ratio": 0.4
+        },
+        {
+          "type": "obtain",
+          "target": "a contract seal"
+        }
+      ],
+      "reward_xp": 50,
+      "reward_coins": 50
+    },
+    "The Labyrinth": {
+      "title": "Floor One",
+      "giver": "a fairy guide",
+      "giver_desc": "a tiny fairy with glowing wings at the Labyrinth's entrance",
+      "situation": "At the Labyrinth's entrance, a fairy guide offers every new challenger a first trial on floor one.",
+      "summary": "Defeat the floor-one slime and take the floor-one key.",
+      "objectives": [
+        {
+          "type": "kill",
+          "target": "a floor-one slime",
+          "power_ratio": 0.3
+        },
+        {
+          "type": "obtain",
+          "target": "a floor-one key"
+        }
+      ],
+      "reward_xp": 50,
+      "reward_items": [
+        {
+          "name": "healing potion"
+        }
+      ]
+    },
+    "You don’t know..": {
+      "title": "Finding Your Way",
+      "giver": "a hooded stranger",
+      "giver_desc": "a figure in a gray hood who watched you wake",
+      "situation": "A hooded stranger watches you wake and says only that you should find your way out.",
+      "summary": "Pick up the strange compass and ask the lost traveler which way the road lies.",
+      "objectives": [
+        {
+          "type": "obtain",
+          "target": "a strange compass"
+        },
+        {
+          "type": "talk",
+          "target": "a lost traveler"
+        }
+      ],
+      "reward_xp": 40,
+      "reward_coins": 20
+    }
   }
 }

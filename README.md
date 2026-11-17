@@ -26,7 +26,7 @@ shows it exactly as you typed it). /note sets an Author's Note (tone, pacing, fo
 Essentials (background the narrator always knows), /notes is your own notebook (the model never sees it),
 /export writes the whole story to a markdown file. In the plain terminal, /say TEXT and /do TEXT.
 
-Stuck? /hint lists what you could do next, with the exact words to type (no time passes). With an advisor
+Every starting place opens with its own small job, so you always know where to begin. Stuck? /hint lists what you could do next, with the exact words to type (no time passes). With an advisor
 skill like Raphael, ask it anything ("Raphael, where am I?", "what should I do?", "how do I evolve?", "who is
 Benimaru?"); it also speaks up by itself with the next step of a quest, an evolution you can take, or someone who
 could name you.
