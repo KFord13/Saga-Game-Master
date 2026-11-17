@@ -94,14 +94,73 @@ def assign_stats(input_fn=input):
     for i, (name, blurb, _) in enumerate(STYLES):
         print(f"{i}) {name}: {blurb}")
     print(f"{len(STYLES)}) Custom: assign the six stats yourself")
+    print(f"{len(STYLES) + 1}) Point-buy: spend {dice.POINT_BUDGET} points yourself, like Baldur's Gate 3")
     while True:
         v = input_fn("Enter the number of your choice: ").strip().lower()
-        if v == "auto":                                # older answer files: the plain sorted array
-            return dict(zip(dice.STATS, STANDARD_ARRAY)), "Custom"
+        if v == "auto":                                # older answer files: the plain sorted array, nothing more
+            return dict(zip(dice.STATS, STANDARD_ARRAY)), "Standard"
         if v.isdigit() and int(v) < len(STYLES):
             return dict(STYLES[int(v)][2]), STYLES[int(v)][0]
         if v == str(len(STYLES)):
             return custom_stats(input_fn), "Custom"
+        if v == str(len(STYLES) + 1):
+            return point_buy(input_fn), "Point-buy"
+
+
+def point_buy(input_fn=input):
+    """Every ability starts at 8; raising one costs points (Baldur's Gate 3 / D&D: 27 points, 15 at most)."""
+    print(f"\nPoint-buy: every ability starts at 8 and you have {dice.POINT_BUDGET} points. A score costs: "
+          + ", ".join(f"{v}={c}" for v, c in dice.POINT_COST.items()) + ". Enter keeps 8.")
+    stats, left = {}, dice.POINT_BUDGET
+    for s in dice.STATS:
+        while s not in stats:
+            v = input_fn(f"{s.upper()} {dice.STAT_NAMES[s]}, {dice.STAT_HELP[s]} ({left} points left): ").strip() or "8"
+            if v.isdigit() and int(v) in dice.POINT_COST and dice.POINT_COST[int(v)] <= left:
+                stats[s], left = int(v), left - dice.POINT_COST[int(v)]
+            else:
+                print(f"Pick 8 to 15 that you can afford ({left} points left).")
+    if left:
+        print(f"{left} point{'s' if left != 1 else ''} left unspent.")
+    return stats
+
+
+def ability_bonus(stats, style, input_fn=input):
+    """+2 to one ability and +1 to another, like Baldur's Gate 3. A quick build puts them on its best two."""
+    order = sorted(dice.STATS, key=lambda k: -stats[k])
+    if style in {name for name, _, _ in STYLES}:
+        plus2, plus1 = order[0], order[1]
+        print(f"\nYour {style} build gets +2 {plus2.upper()} and +1 {plus1.upper()}.")
+    else:
+        def ask(prompt, default, other=None):
+            while True:
+                v = input_fn(prompt).strip().lower() or default
+                if v in dice.STATS and v != other:
+                    return v
+                print("Type one of: " + ", ".join(k for k in dice.STATS if k != other) + ".")
+        print("\nBonus: +2 to one ability and +1 to a different one.")
+        plus2 = ask(f"+2 to which ability? (str, dex, con, int, wis, cha; Enter for {order[0]}): ", order[0])
+        rest = next(k for k in order if k != plus2)
+        plus1 = ask(f"+1 to which other ability? (Enter for {rest}): ", rest, plus2)
+    out = dict(stats)
+    out[plus2] += 2
+    out[plus1] += 1
+    return out
+
+
+def pick_skills(base, stats, input_fn=input, n=2):
+    """Trained skills: the class's own, plus `n` you choose (Enter takes the best fit for your abilities)."""
+    have = list(dict.fromkeys(base))
+    print("\nTrained skills add your proficiency bonus to those checks."
+          + (f" From your class: {', '.join(have)}." if have else ""))
+    opts = [k for k in dice.SKILLS if k not in have]
+    for i, k in enumerate(opts):
+        print(f"{i}) {k} ({dice.SKILLS[k].upper()})")
+    for _ in range(n):
+        best = max((k for k in opts if k not in have), key=lambda k: stats[dice.SKILLS[k]])
+        i = _ask_index(f"Pick a skill you are trained in (Enter for {best}): ", len(opts), input_fn, True)
+        pick = opts[i] if i is not None and opts[i] not in have else best
+        have.append(pick)
+    return have
 
 
 def custom_stats(input_fn=input):
@@ -139,7 +198,8 @@ def starting_kit(meta, origin):
     return [i for k in ("class", "age") for i in kits.get((origin.get(k) or "").lower(), [])]
 
 
-def build_character(meta, name, race, stats, power, origin, style=None, gender=None, rng=None):
+def build_character(meta, name, race, stats, power, origin, style=None, gender=None, rng=None, proficient=None,
+                    saves=(), looks=""):
     rng = rng or random.Random()
     hp = max(1, 12 + dice.mod(stats["con"]))
     kit = starting_kit(meta, origin)
@@ -155,17 +215,18 @@ def build_character(meta, name, race, stats, power, origin, style=None, gender=N
                 techniques.append(s)
     equipped = {}
     for i in inventory:                                             # your kit's weapon is in your hand from the start
-        st = world.item_stats(meta, i["name"])
-        for slot, key in world.SLOTS.items():
-            if st.get(key):
-                equipped.setdefault(slot, i["name"])
+        slot = world.item_stats(meta, i["name"]).get("slot")
+        if slot:
+            equipped.setdefault(slot, i["name"])
     return {"name": name or nameless_name(race), **({"nameless": True} if not name else {}),
             "race": race, "level": 1, "xp": 0, "power": power, "coins": coins,
             "tier": world.tier_of(meta, power), "hp": hp, "max_hp": hp,
             "ac": 10 + dice.mod(stats["dex"]), "stats": stats, "style": style,
             "techniques": techniques, "inventory": inventory, "equipped": equipped, "origin": origin,
             "growth": math.prod(float(i["growth"]) for i in kit if "growth" in i),
-            "gender": gender[0].lower() if gender else None, "pronouns": gender[1] if gender else None}
+            "gender": gender[0].lower() if gender else None, "pronouns": gender[1] if gender else None,
+            **({"proficient": list(proficient)} if proficient is not None else {}),   # None: trained in all (old rules)
+            "saves": list(saves), "looks": looks}
 
 
 def nameless_name(race):
@@ -221,6 +282,13 @@ def create_character(meta, cards, input_fn=input):
     origin = {k: (picks[k]["name"] if picks.get(k) else None) for k in
               ("class", "age", "location", "faction", "skill")}
     origin["location"] = origin["location"] or "Unknown"
-    player = build_character(meta, name, race, stats, power, origin, style, gender)
+    cls = (meta.get("classes") or {}).get((origin["class"] or "none").lower(), {})
+    proficient, looks = None, ""
+    if style != "Standard":                    # "auto" (old answer files) keeps the rules from before 0.14
+        stats = ability_bonus(stats, style, input_fn)
+        proficient = pick_skills(cls.get("skills", []), stats, input_fn)
+        looks = input_fn("How do you look? A few words, or Enter to skip: ").strip()[:160]
+    player = build_character(meta, name, race, stats, power, origin, style, gender, proficient=proficient,
+                             saves=cls.get("saves", []), looks=looks)
     pins = [c["id"] for c in picks.values() if c]
     return player, pins, intro_text(meta, player)

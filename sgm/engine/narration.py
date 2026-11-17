@@ -53,6 +53,7 @@ def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
                                                      if p["named"]["kind"] == "master" else ", as an equal.")) if p.get("named") else "",
             "Background: " + "; ".join(f"{k}: {v}" for k, v in p.get("origin", {}).items() if v and k != "location"),
             ("Skills: " + ", ".join(p["techniques"]) + ".") if p.get("techniques") else "",
+            (f"Looks (the player's own description): {p['looks']}") if p.get("looks") else "",
             f"Time: {ui.fmt_clock(state['clock'])}.",
             ("Dead: " + ", ".join(state["dead"]) + ".") if state["dead"] else ""])),
         "SCENE (the only things that exist here):\n" + scene.scene_text(state["scene"]),

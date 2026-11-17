@@ -26,6 +26,10 @@ shows it exactly as you typed it). /note sets an Author's Note (tone, pacing, fo
 Essentials (background the narrator always knows), /notes is your own notebook (the model never sees it),
 /export writes the whole story to a markdown file. In the plain terminal, /say TEXT and /do TEXT.
 
+Your character works like Baldur's Gate 3: six abilities (quick build or point-buy, then +2/+1), 18 skills
+you may be trained in (the game picks the skill from your words), eight equipment slots, item rarity and
+weight. /stats is the full character sheet, /inventory shows every slot and the backpack.
+
 Every starting place opens with its own small job, so you always know where to begin. Stuck? /hint lists what you could do next, with the exact words to type (no time passes). With an advisor
 skill like Raphael, ask it anything ("Raphael, where am I?", "what should I do?", "how do I evolve?", "who is
 Benimaru?"); it also speaks up by itself with the next step of a quest, an evolution you can take, or someone who

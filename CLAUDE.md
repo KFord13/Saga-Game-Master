@@ -44,7 +44,12 @@ result the engine already decided. It never decides what exists or what happened
   evolves through a requires_named step at once, after naming.evolve_sleep_minutes of sleep.
   NPC thoughts: the engine picks the thinker (Result.thinker); npc_thought words it in a small separate
   call and audits it. Companions (state["party"], world.json `party`) are re-added to every new scene.
-  Equipment: item stats come only from world.json (world.item_stats); engine.fighter() applies them.
+  Equipment: item stats come only from world.json (world.item_stats: attack, defense, heal, slot, weight,
+  rarity); world.SLOTS has eight slots (weapon adds to attack, the rest to AC); engine.fighter() applies them.
+  Skills: dice.SKILLS (18, D&D), dice.skill_for(raw text) picks one for a check, dice.check(..., skill=)
+  adds proficiency only if dice.trained(); p["proficient"] missing = an old save = trained in everything.
+  Character creation: quick build, standard array or point-buy, ability_bonus (+2/+1), pick_skills (class
+  skills from world.json `classes` + 2), looks. The "auto" answer (old test answer files) skips the new steps.
   Class bonuses: world.json `starting_kits` (chargen.starting_kit, keyed by class or age): items, coins,
   skills (a list = one at random), power, growth. Every skill a kit can give needs a skill card (tested).
   Evolutions: world.json `evolutions` (keyed by race, several steps and paths) and `awakenings` (any race,

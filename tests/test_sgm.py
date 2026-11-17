@@ -1185,7 +1185,7 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(engine.intent_text(A("attack", target="a lone wild beast", skill="Blade Transformation")),
                          "attack → a lone wild beast · using Blade Transformation")
         self.assertEqual(engine.intent_text(A("travel", destination="north")), "travel → north")
-        self.assertEqual(engine.intent_text(A("check", stat="dex", difficulty="hard")), "check · Agility · hard")   # plain words
+        self.assertEqual(engine.intent_text(A("check", stat="dex", difficulty="hard")), "check · Dexterity · hard")   # plain words
         self.assertEqual(engine.intent_text(A("unclear")), "I could not read that as one action.")
         shown = []
         real, ui.thought = ui.thought, shown.append
@@ -1441,14 +1441,14 @@ class StrictGameTests(unittest.TestCase):
         self.fight()
         real = dice.check
         try:
-            dice.check = lambda rng, a, stat, diff, bonus=0: {"success": False, "line": f"{stat} {diff} FAILURE"}
+            dice.check = lambda rng, a, stat, diff, bonus=0, skill=None: {"success": False, "line": f"{stat} {diff} FAILURE"}
             self.assertEqual(self.turn(A("travel", destination="north")), 1)
             text = self.engine_text()
             self.assertIn("[ESCAPE] Vine tries to get away from a lone wild beast: dex", text)
             self.assertIn("cuts off the escape", text)
             self.assertIn("[THREAT]", text)                                        # and it gets its free attack
             self.assertEqual(self.save.state()["location"], "Wild")
-            dice.check = lambda rng, a, stat, diff, bonus=0: {"success": True, "line": f"{stat} {diff} SUCCESS"}
+            dice.check = lambda rng, a, stat, diff, bonus=0, skill=None: {"success": True, "line": f"{stat} {diff} SUCCESS"}
             self.turn(A("travel", destination="north"))
         finally:
             dice.check = real
@@ -1600,6 +1600,81 @@ class StartQuestTests(unittest.TestCase):
         self.m.scenes.append({**CAVE, "items": [], "npcs": []})
         engine.begin(save)                                                           # begin again: still one job
         self.assertEqual(len(save.state()["quests"]), 1)
+
+
+class RPGRulesTests(unittest.TestCase):
+    """0.14: Baldur's Gate 3 style abilities, skills, point-buy, gear slots, weight and the character sheet."""
+    def test_the_skill_comes_from_the_players_words(self):
+        for text, skill in (("i sneak past the guard", "Stealth"), ("climb the wall", "Athletics"),
+                            ("try to persuade the merchant to lower the price", "Persuasion"), ("bandage his wound", "Medicine"),
+                            ("pick the lock", "Sleight of Hand"), ("listen at the door", "Perception"),
+                            ("lie to the guard about my name", "Deception"), ("recall the legend of the dragon", "History"),
+                            ("dance for the crowd", "Performance"), ("wave hello", None)):
+            self.assertEqual(dice.skill_for(text), skill, text)
+
+    def test_proficiency_counts_only_for_trained_skills_but_old_characters_keep_it(self):
+        hero = {"stats": dict.fromkeys(dice.STATS, 10), "level": 1, "proficient": ["Stealth"]}
+        roll = lambda who, skill: dice.check(random.Random(3), who, "str", "medium", skill=skill)
+        self.assertEqual(roll(hero, "Stealth")["total"] - roll(hero, "Athletics")["total"], 2)
+        self.assertTrue(roll(hero, "Stealth")["line"].startswith("Stealth (DEX) check (medium, DC 15,"))
+        self.assertNotIn("PROF", roll(hero, "Athletics")["line"])
+        old = {"stats": dict.fromkeys(dice.STATS, 10), "level": 1}                     # a save from before 0.14
+        self.assertEqual(roll(old, "Athletics")["total"], roll(hero, "Stealth")["total"])
+        self.assertIn("+2 PROF", dice.check(random.Random(3), old, "str", "medium")["line"])  # exactly as before
+
+    def test_point_buy_the_bonus_and_trained_skills(self):
+        it = iter(["15", "15", "15", "9", "", "", ""])                                # 27 points spent: a 9 is over budget
+        stats = chargen.point_buy(lambda _p: next(it))
+        self.assertEqual(stats, {"str": 15, "dex": 15, "con": 15, "int": 8, "wis": 8, "cha": 8})
+        it = iter(["cha", "cha", "dex"])                                              # +1 cannot go where +2 went
+        self.assertEqual(chargen.ability_bonus(stats, "Point-buy", lambda _p: next(it))["cha"], 10)
+        quick = chargen.ability_bonus(dict(chargen.STYLES[0][2]), "Fighter", lambda _p: "")
+        self.assertEqual((quick["str"], quick["con"]), (17, 15))                        # a quick build: its best two
+        it = iter(["0", "0", ""])                                                     # a skill twice: the second is the best fit
+        skills = chargen.pick_skills(["Athletics"], quick, lambda _p: next(it))
+        self.assertEqual(skills[:2], ["Athletics", "Acrobatics"])
+        self.assertEqual(len(set(skills)), 3)
+
+    def test_creating_a_character_the_bg3_way(self):
+        meta, cards = world.load_world("tensura")
+        it = iter(["Vine", "0", "0", "0", "0", "0", "0", "", "", "5", "15", "14", "13", "12", "10", "8",
+                   "dex", "", "", "", "a pale blue slime with a sharp gaze"])
+        p, _, intro = chargen.create_character(meta, cards, input_fn=lambda _p: next(it))
+        cls = meta["classes"][p["origin"]["class"].lower()]
+        self.assertEqual(p["style"], "Point-buy")
+        self.assertEqual((p["stats"]["str"], p["stats"]["dex"]), (16, 16))           # +2 DEX, then +1 to the best other
+        self.assertEqual(sum(p["stats"].values()), 72 + 3)
+        self.assertEqual(p["proficient"][:len(cls["skills"])], cls["skills"])
+        self.assertEqual(len(p["proficient"]), len(cls["skills"]) + 2)
+        self.assertEqual((p["saves"], p["looks"]), (cls["saves"], "a pale blue slime with a sharp gaze"))
+
+    def test_gear_has_slots_weight_and_rarity_and_every_piece_adds_to_ac(self):
+        meta, _ = world.load_world("tensura")
+        self.assertEqual(world.item_stats(meta, "leather cap")["slot"], "head")
+        self.assertEqual(world.item_stats(meta, "iron sword")["slot"], "weapon")
+        self.assertEqual(world.item_stats(meta, "ring of protection")["rarity"], "rare")
+        p = chargen.build_character(meta, "A", "Human", dict(chargen.STYLES[0][2]), 1000, {"class": "Swordsmen"})
+        for name in ("leather armor", "leather cap", "ring of protection", "wooden shield"):
+            tracker.add_item(p["inventory"], name)
+            engine.equip(p, meta, name, engine.Result())
+        self.assertEqual(engine.fighter(p, meta)["ac"], p["ac"] + 1 + 1 + 2 + 1)
+        self.assertEqual(set(p["equipped"]), {"weapon", "armor", "head", "ring", "offhand"})
+        tracker.add_item(p["inventory"], "odd pebble")                                  # not in the world's lists: 1 kg
+        text = "\n".join(main.inventory_lines(p, meta))
+        self.assertIn("12.1 kg carried", text)                                         # 1.5 + 6 + 0.5 + 0.1 + 3, and 1
+        self.assertIn("ring of protection (equipped)  ·  rare  ·  0.1 kg  ·  +2 AC (ring)", text)
+
+    def test_the_character_sheet_shows_everything(self):
+        save = make_save()
+        self.addCleanup(save.close)
+        st = save.state()
+        st["player"].update(proficient=["Stealth"], saves=["dex", "int"], looks="a pale blue slime")
+        text = "\n".join(main.sheet_lines(st, save.meta()))
+        for part in ("[ CHARACTER ]", "Proficiency +2", "Looks: a pale blue slime", "── Abilities", "◆", "── Skills (● trained)",
+                     "● Stealth", "○ Athletics", "── Equipment", "Head    -", "── Evolution"):
+            self.assertIn(part, text)
+        del st["player"]["proficient"]
+        self.assertIn("trained in all: a character from before 0.14", "\n".join(main.sheet_lines(st, save.meta())))
 
 
 class NarratorHonestyTests(unittest.TestCase):

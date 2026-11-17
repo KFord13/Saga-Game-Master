@@ -24,6 +24,25 @@ The RPG update, part 1: Raphael, hints, and starting without a name
   Playtest scenario 13 plays one (0 failed checks with the real model).
 - New playtest scenario 12: a nameless Goblin is named by Rimuru and becomes a Hobgoblin. With the real model:
   0 failed checks; Rimuru named the Goblin "Vyura".
+
+The RPG update, part 3: Baldur's Gate 3 style character and inventory
+- Abilities use their D&D names (Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma).
+- Character creation: besides the quick builds and the standard numbers there is point-buy (27 points, 8 to 15,
+  like Baldur's Gate 3). Every new character gets +2 to one ability and +1 to another (you choose; a quick build
+  puts them on its best two). You are trained in your class's skills (world.json `classes`) and pick 2 more of
+  the 18 skills. You can describe how you look in a few words; the narrator knows it.
+- Checks use the 18 skills: the game picks the skill from your words ("sneak past" is Stealth, "persuade" is
+  Persuasion, "climb" is Athletics), with no extra model time, and adds your proficiency only if you are
+  trained in it. Searching is Perception or Investigation, running from a fight is Acrobatics. Characters made
+  before 0.14 count as trained in everything, so their dice are unchanged.
+- Eight equipment slots: weapon, offhand, armor, head, hands, feet, amulet and ring. Everything you wear adds to
+  your AC. New gear in the shops: wooden shield, leather cap, leather gloves, traveler's boots, charm of warding
+  (uncommon), ring of protection (rare).
+- Items have a weight and a rarity (common, uncommon, rare, very rare, legendary). Weight never slows you down.
+- /stats is a full character sheet: abilities with saving throws, all 18 skills, AC, initiative, proficiency,
+  every slot, special skills, party, and each evolution with what is still missing. /inventory shows every slot
+  and the backpack with rarity, weight and what each item does.
+
 - Fixed: NPC thoughts that talk about the thinker in the third person are dropped; "you are a level 1
   Goblin" in the story counts as copied notes.
 

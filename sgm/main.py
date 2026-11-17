@@ -120,33 +120,88 @@ def settings_command(arg, out=print):
         out(settings_text(installed))
 
 
-def show_stats(state, meta):
+def rule(title, width=62):
+    return f"── {title} " + "─" * max(3, width - len(title) - 4)
+
+
+def sheet_lines(state, meta):
+    """The character sheet, Baldur's Gate 3 style: who you are, abilities and saving throws, the 18 skills,
+    combat numbers, what you wear, your special skills, the people bound to you, and every evolution open to you."""
     p = tracker.ensure_state(state)["player"]
-    f = engine.fighter(p, meta)
-    print(f"\n{p['name']}, {ui.kind_text(p)}" + (f" ({p['style']})" if p.get("style") else "")
-          + f", level {p['level']}  ·  XP {p['xp']}/{100 * p['level']} to the next level")
-    print(f"HP {p['hp']}/{p['max_hp']} ({engine.condition(p)})  ·  Armor {f['ac']} (enemies must roll this to hit you)"
-          f"  ·  Power {ui.power_text(meta, p)}  ·  Coins {p.get('coins', 0)}")
-    print("What you are good at (added to your dice rolls):")
-    for s in dice.STATS:
-        v = p["stats"][s]
-        print(f"  {dice.STAT_NAMES[s]:<10} {'█' * (v - 6)}{'░' * (9 - (v - 6))} {dice.mod(v):+d}   {dice.STAT_HELP[s]}")
-    gear = [f"{g[0]} ({'+%d attack' % g[1] if slot == 'weapon' else '+%d armor' % g[1]})"
-            for slot in world.SLOTS for g in [engine.gear(p, meta, slot)] if g]
-    print("Equipped: " + (", ".join(gear) or "nothing (equip a weapon or armor you carry)"))
-    o = {k: v for k, v in p.get("origin", {}).items() if v}
-    print("Background: " + ", ".join(f"{k} {v}" for k, v in o.items()))
-    print("Skills: " + (", ".join(p["techniques"]) or "none yet"))
-    party = state.get("party") or []
-    print("Party: " + (", ".join(c["name"] for c in party) or "traveling alone"))
+    f, prof = engine.fighter(p, meta), dice.proficiency(p["level"])
+    o = p.get("origin", {})
+    cls = o.get("class") if o.get("class") and o["class"].lower() != "none" else None
     named = p.get("named")
-    print(f"Souls {p.get('souls', 0):,}  ·  Feats {p.get('feats', 0)} (victories over stronger foes)"
-          + (f"  ·  Named by {named['by']}" + (" as an equal" if named["kind"] == "equal" else "") if named else ""))
-    subs = state.get("subordinates") or []
-    print("Subordinates: " + (", ".join(f"{s['name']} ({s.get('race') or '?'}, at {s['home']})" for s in subs)
-                              or "none (name someone weaker than you to make one)"))
-    for e in engine.open_evolutions(state, meta):
-        print(("  ready: " if engine.qualifies(state, e) else "  ") + engine.needs_text(e, meta, state))
+    out = ["═" * 24 + "[ CHARACTER ]" + "═" * 25,
+           " " + " · ".join(x for x in (p["name"], ui.kind_text(p), cls, p.get("style")) if x),
+           f" Level {p['level']} · XP {p['xp']}/{100 * p['level']} · Proficiency +{prof}",
+           f" {ui.power_text(meta, p)} · Souls {p.get('souls', 0):,} · Feats {p.get('feats', 0)}"]
+    if named:
+        out.append(f" Named by {named['by']}" + (" (bound to them as their subordinate)" if named["kind"] == "master" else " (as an equal)"))
+    elif p.get("nameless"):
+        out.append(" No name yet: win a strong character's trust and ask them to name you.")
+    if p.get("looks"):
+        out.append(f" Looks: {p['looks']}")
+    out += [f" HP {p['hp']}/{p['max_hp']} ({engine.condition(p)}) · AC {f['ac']} · Initiative {dice.mod(p['stats']['dex']):+d}"
+            f" · Coins {p.get('coins', 0)}", "", rule("Abilities (◆ trained saving throw)")]
+    cells = []
+    for k in dice.STATS:
+        v, m = p["stats"][k], dice.mod(p["stats"][k])
+        save = m + (prof if k in p.get("saves", []) else 0)
+        cells.append(f"{k.upper()} {v:>2} ({m:+d}) save {save:+d}{' ◆' if k in p.get('saves', []) else '  '}")
+    out += [" " + "   ".join(cells[i:i + 3]) for i in (0, 3)]
+    out += ["", rule("Skills (● trained)" if p.get("proficient") is not None else "Skills (trained in all: a character from before 0.14)")]
+    cells = []
+    for k, ab in dice.SKILLS.items():
+        t = dice.trained(p, k)
+        cells.append(f"{'●' if t else '○'} {k:<16}{dice.mod(p['stats'][ab]) + (prof if t else 0):+d} {ab.upper()}")
+    out += [" " + "   ".join(cells[i:i + 3]) for i in range(0, len(cells), 3)]
+    out += ["", rule("Equipment")]
+    cells = []
+    for slot, key in world.SLOTS.items():
+        g = engine.gear(p, meta, slot)
+        cells.append(f"{slot.title():<8}{(g[0] + (f' +{g[1]} atk' if key == 'attack' else f' +{g[1]} AC')) if g else '-':<26}")
+    out += [" " + "  ".join(cells[i:i + 2]).rstrip() for i in range(0, len(cells), 2)]
+    out += ["", rule("Special skills"), " " + (", ".join(p["techniques"]) or "none yet")]
+    party, subs = state.get("party") or [], state.get("subordinates") or []
+    if party or subs:
+        out += ["", rule("Party and subordinates")]
+        out += [f" Traveling with: {', '.join(c['name'] for c in party)}"] if party else []
+        out += [f" Subordinates: " + ", ".join(f"{x['name']} ({x.get('race') or '?'}, at {x['home']})" for x in subs)] if subs else []
+    evos = engine.open_evolutions(state, meta)
+    out += ["", rule("Evolution")]
+    out += [(" ✓ ready: " + e["to"] + " (type: evolve)") if engine.qualifies(state, e) else " · " + engine.needs_text(e, meta, state)
+            for e in evos] or [f" No evolution is known for a {p['race']} yet."]
+    return out
+
+
+def inventory_lines(p, meta):
+    """What you carry: every slot, then the backpack with weight and rarity (weight never slows you: D11)."""
+    total = sum(world.weight_of(meta, i) for i in p["inventory"])
+    out = ["═" * 24 + "[ INVENTORY ]" + "═" * 25, f" {p.get('coins', 0)} coins · {total:g} kg carried", "", rule("Equipped")]
+    worn = set()
+    for slot, key in world.SLOTS.items():
+        g = engine.gear(p, meta, slot)
+        if g:
+            worn.add(g[0])
+            out.append(f" {slot.title():<8} {g[0]:<24} {'+%d attack' % g[1] if key == 'attack' else '+%d AC' % g[1]}")
+        else:
+            out.append(f" {slot.title():<8} -")
+    out += ["", rule("Backpack")]
+    for i in p["inventory"]:
+        st = world.item_stats(meta, i["name"])
+        what = (f"+{st['attack']} attack" if st.get("attack") else f"+{st['defense']} AC ({st['slot']})" if st.get("defense")
+                else f"heals {st['heal']} HP" if st.get("heal") else "")
+        out.append(f" {('%dx ' % i['qty']) if i['qty'] > 1 else ''}{i['name']}" + (" (equipped)" if i["name"] in worn else "")
+                   + f"  ·  {st.get('rarity', 'common')}  ·  {world.weight_of(meta, i):g} kg" + (f"  ·  {what}" if what else "")
+                   + (f"\n     {i['desc']}" if i.get("desc") else ""))
+    if not p["inventory"]:
+        out.append(" (empty)")
+    return out
+
+
+def show_stats(state, meta):
+    print("\n" + "\n".join(sheet_lines(state, meta)))
 
 
 TEXTS = {   # the player's own texts for the narrator: (title, limit in config, what it is for)
@@ -230,8 +285,7 @@ def play(save):
             elif cmd == "stats":
                 show_stats(state, save.meta())
             elif cmd in ("inventory", "inv", "i"):
-                p = tracker.ensure_state(state)["player"]
-                print(f"\nINVENTORY ({p['coins']} coins)\n" + tracker.inventory_text(p["inventory"]))
+                print("\n" + "\n".join(inventory_lines(tracker.ensure_state(state)["player"], save.meta())))
             elif cmd in ("quests", "q"):
                 print("\nQUESTS\n" + tracker.quests_text(tracker.ensure_state(state), only_active=False))
             elif cmd == "abandon":

@@ -273,17 +273,23 @@
     {
       "name": "monster hide",
       "desc": "a rough piece of hide",
-      "chance": 0.35
+      "chance": 0.35,
+      "weight": 3,
+      "rarity": "common"
     },
     {
       "name": "fang",
       "desc": "a sharp fang",
-      "chance": 0.25
+      "chance": 0.25,
+      "weight": 0.1,
+      "rarity": "common"
     },
     {
       "name": "magic stone",
       "desc": "a small crystal holding a trace of magicules",
-      "chance": 0.15
+      "chance": 0.15,
+      "weight": 0.5,
+      "rarity": "uncommon"
     }
   ],
   "progression": {
@@ -355,7 +361,9 @@
       "price": 30,
       "effect": {
         "heal": 10
-      }
+      },
+      "weight": 0.5,
+      "rarity": "common"
     },
     {
       "name": "travel rations",
@@ -363,56 +371,130 @@
       "price": 4,
       "effect": {
         "heal": 3
-      }
+      },
+      "weight": 2,
+      "rarity": "common"
     },
     {
       "name": "rope",
       "desc": "a coil of sturdy rope",
-      "price": 5
+      "price": 5,
+      "weight": 5,
+      "rarity": "common"
     },
     {
       "name": "lantern",
       "desc": "a small oil lantern",
-      "price": 12
+      "price": 12,
+      "weight": 1,
+      "rarity": "common"
     },
     {
       "name": "dagger",
       "desc": "a slim dagger",
       "price": 25,
-      "attack": 1
+      "attack": 1,
+      "weight": 0.5,
+      "rarity": "common"
     },
     {
       "name": "iron sword",
       "desc": "a plain, serviceable sword",
       "price": 60,
-      "attack": 2
+      "attack": 2,
+      "weight": 1.5,
+      "rarity": "common"
     },
     {
       "name": "leather armor",
       "desc": "a stiff leather jerkin",
       "price": 40,
-      "defense": 1
+      "defense": 1,
+      "weight": 6,
+      "rarity": "common"
     },
     {
       "name": "chain shirt",
       "desc": "a shirt of iron rings",
       "price": 110,
-      "defense": 2
+      "defense": 2,
+      "weight": 10,
+      "rarity": "uncommon"
     },
     {
       "name": "monster hide",
       "desc": "a rough piece of hide",
-      "price": 12
+      "price": 12,
+      "weight": 3,
+      "rarity": "common"
     },
     {
       "name": "fang",
       "desc": "a sharp fang",
-      "price": 8
+      "price": 8,
+      "weight": 0.1,
+      "rarity": "common"
     },
     {
       "name": "magic stone",
       "desc": "a small crystal holding a trace of magicules",
-      "price": 120
+      "price": 120,
+      "weight": 0.5,
+      "rarity": "uncommon"
+    },
+    {
+      "name": "wooden shield",
+      "desc": "a round shield of banded wood",
+      "price": 20,
+      "defense": 1,
+      "slot": "offhand",
+      "weight": 3,
+      "rarity": "common"
+    },
+    {
+      "name": "leather cap",
+      "desc": "a padded leather cap",
+      "price": 15,
+      "defense": 1,
+      "slot": "head",
+      "weight": 0.5,
+      "rarity": "common"
+    },
+    {
+      "name": "leather gloves",
+      "desc": "sturdy gloves that turn a glancing blow",
+      "price": 25,
+      "defense": 1,
+      "slot": "hands",
+      "weight": 0.3,
+      "rarity": "common"
+    },
+    {
+      "name": "traveler's boots",
+      "desc": "well-made boots for long roads",
+      "price": 20,
+      "defense": 1,
+      "slot": "feet",
+      "weight": 1,
+      "rarity": "common"
+    },
+    {
+      "name": "charm of warding",
+      "desc": "a small charm humming with magicules",
+      "price": 90,
+      "defense": 1,
+      "slot": "amulet",
+      "weight": 0.1,
+      "rarity": "uncommon"
+    },
+    {
+      "name": "ring of protection",
+      "desc": "a silver ring that hardens the air around you",
+      "price": 160,
+      "defense": 2,
+      "slot": "ring",
+      "weight": 0.1,
+      "rarity": "rare"
     }
   ],
   "evolutions": {
@@ -1428,6 +1510,128 @@
       ],
       "reward_xp": 40,
       "reward_coins": 20
+    }
+  },
+  "classes": {
+    "merchant": {
+      "skills": [
+        "Persuasion",
+        "Insight",
+        "Deception"
+      ],
+      "saves": [
+        "cha",
+        "int"
+      ]
+    },
+    "swordsmen": {
+      "skills": [
+        "Athletics",
+        "Intimidation",
+        "Perception"
+      ],
+      "saves": [
+        "str",
+        "con"
+      ]
+    },
+    "gifted": {
+      "skills": [
+        "Arcana",
+        "Insight",
+        "Perception"
+      ],
+      "saves": [
+        "int",
+        "wis"
+      ]
+    },
+    "mage": {
+      "skills": [
+        "Arcana",
+        "History",
+        "Investigation"
+      ],
+      "saves": [
+        "int",
+        "wis"
+      ]
+    },
+    "assassin": {
+      "skills": [
+        "Stealth",
+        "Acrobatics",
+        "Sleight of Hand"
+      ],
+      "saves": [
+        "dex",
+        "int"
+      ]
+    },
+    "priest": {
+      "skills": [
+        "Religion",
+        "Medicine",
+        "Insight"
+      ],
+      "saves": [
+        "wis",
+        "cha"
+      ]
+    },
+    "royalty": {
+      "skills": [
+        "Persuasion",
+        "History",
+        "Intimidation"
+      ],
+      "saves": [
+        "cha",
+        "wis"
+      ]
+    },
+    "demon lord seed": {
+      "skills": [
+        "Intimidation",
+        "Arcana",
+        "Athletics"
+      ],
+      "saves": [
+        "con",
+        "cha"
+      ]
+    },
+    "none": {
+      "skills": [
+        "Survival",
+        "Perception"
+      ],
+      "saves": [
+        "con",
+        "wis"
+      ]
+    },
+    "main character": {
+      "skills": [
+        "Perception",
+        "Survival",
+        "Persuasion"
+      ],
+      "saves": [
+        "con",
+        "int"
+      ]
+    },
+    "hero egg": {
+      "skills": [
+        "Athletics",
+        "Persuasion",
+        "Religion"
+      ],
+      "saves": [
+        "str",
+        "cha"
+      ]
     }
   }
 }

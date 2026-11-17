@@ -74,7 +74,7 @@ def verdict(gap):
 
 
 def escape_difficulty(p, foe):
-    """Getting away from a fight is an Agility check; the stronger the foe, the harder.
+    """Getting away from a fight is an Acrobatics (Dexterity) check; the stronger the foe, the harder.
     Capped below impossible, so a natural 20 always gets you out."""
     gap = foe["tier"] - p["tier"]
     return "trivial" if gap <= -2 else "easy" if gap == -1 else "medium" if gap == 0 else "hard" if gap == 1 else "very_hard"
@@ -98,15 +98,18 @@ def gear(p, meta, slot):
 
 
 def fighter(p, meta, defending=False):
-    """The player as the dice see them: weapon bonus to hit and damage, armor (and a raised guard) on AC."""
-    w, a = gear(p, meta, "weapon"), gear(p, meta, "armor")
-    return dict(p, weapon=w[1] if w else 0, ac=p["ac"] + (a[1] if a else 0) + (DEFEND_AC if defending else 0))
+    """The player as the dice see them: weapon bonus to hit and damage; every other worn piece (armor, shield,
+    helmet, boots, a ring...) and a raised guard on AC."""
+    w = gear(p, meta, "weapon")
+    worn = sum(g[1] for s in SLOTS if s != "weapon" for g in [gear(p, meta, s)] if g)
+    return dict(p, weapon=w[1] if w else 0, ac=p["ac"] + worn + (DEFEND_AC if defending else 0))
 
 
 def equip(p, meta, name, R, auto=False):
-    """Ready a weapon or put on armor. auto: only into an empty slot (a newly bought or found item)."""
+    """Ready a weapon or put on a piece of gear, in its own slot. auto: only into an empty slot (a newly bought or
+    found item)."""
     st = world.item_stats(meta, name)
-    slot = next((s for s, k in SLOTS.items() if st.get(k)), None)
+    slot = st.get("slot")
     if not slot or (auto and gear(p, meta, slot)):
         return None
     p.setdefault("equipped", {})[slot] = name

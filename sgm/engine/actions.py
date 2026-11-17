@@ -62,7 +62,7 @@ def hint(state):
     if sc["exits"]:
         out.append("Exits: " + ", ".join(e["label"] for e in sc["exits"]))
     if hostile_present(state):
-        out.append("In a fight you can: attack <foe>, defend, use a potion, or run (go <exit>, an Agility roll).")
+        out.append("In a fight you can: attack <foe>, defend, use a potion, or run (go <exit>, an Acrobatics roll).")
     shop = scene.shop_here(sc)
     if shop:
         out.append(f"For sale ({shop['name']}): " + ", ".join(f"{w['name']} {w['price']}" for w in shop["wares"]))
@@ -121,7 +121,8 @@ def resolve(save, state, action, rng, meta):
             R.lines.append("[SEARCH] The character searches carefully and finds nothing more of note.")
         else:
             r = dice.check(rng, p, "wis" if action["stat"] not in ("int", "wis") else action["stat"],
-                           meta.get("search_difficulty", "medium"), bonus)
+                           meta.get("search_difficulty", "medium"), bonus,
+                           skill="Investigation" if action["stat"] == "int" else "Perception")
             R.lines.append("[SEARCH] " + r["line"])
             if r["success"]:
                 for i in hidden:
@@ -273,7 +274,7 @@ def resolve(save, state, action, rng, meta):
         foes = [get_foe(save, state, n, meta) for n in hostile_present(state) if not n.get("fresh")]
         if foes:
             foe = max(foes, key=lambda f: f["power"])
-            r = dice.check(rng, p, "dex", escape_difficulty(p, foe), bonus)
+            r = dice.check(rng, p, "dex", escape_difficulty(p, foe), bonus, skill="Acrobatics")
             R.lines.append(f"[ESCAPE] {name} tries to get away from {foe['name']}: " + r["line"])
             if not r["success"]:
                 R.lines.append(f"[RESULT] {foe['name']} cuts off the escape. {name} is still here.")
@@ -483,7 +484,7 @@ def resolve(save, state, action, rng, meta):
         R.facts.append(f"{name} accepted the quest '{q['title']}' from {q['giver']}.")
     else:  # check, other
         if kind == "check" or action["difficulty"] in ("very_hard", "impossible"):
-            r = dice.check(rng, p, action["stat"], action["difficulty"], bonus)
+            r = dice.check(rng, p, action["stat"], action["difficulty"], bonus, skill=dice.skill_for(action.get("raw", "")))
             R.lines.append("[CHECK] " + r["line"])
         else:
             R.lines.append("[ACTION] A simple, harmless act. It succeeds and nothing else changes.")

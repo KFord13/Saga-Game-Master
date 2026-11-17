@@ -34,18 +34,37 @@ def append_card(wid, card):
     write_cards(wid, cards)
 
 
-SLOTS = {"weapon": "attack", "armor": "defense"}    # equipment slot -> the item stat that fills it
+# Equipment slots (Baldur's Gate 3 style) -> the item stat that counts there: the weapon adds to attack rolls and
+# damage, everything else adds to AC. An item names its slot in world.json ("slot"); without one, an item with
+# "attack" is a weapon and one with "defense" is armor (worlds made before 0.14).
+SLOTS = {"weapon": "attack", "offhand": "defense", "armor": "defense", "head": "defense", "hands": "defense",
+         "feet": "defense", "amulet": "defense", "ring": "defense"}
+RARITIES = ["common", "uncommon", "rare", "very rare", "legendary"]
 
 
 def item_stats(meta, name):
-    """Weapon, armor and healing values for an item, from the world's price list and loot table (by exact name),
-    so a dagger is the same dagger whether it was bought, looted or part of a starting kit."""
+    """Weapon, armor and healing values, slot, weight (kg) and rarity for an item, from the world's price list and
+    loot table (by exact name), so a dagger is the same dagger whether it was bought, looted or in a starting kit."""
     for e in (meta.get("price_list") or []) + (meta.get("loot") or []):
         if (e.get("name") or "").lower() == (name or "").lower():
             st = {k: int(e[k]) for k in ("attack", "defense") if isinstance(e.get(k), int) and e[k] > 0}
             heal = (e.get("effect") or {}).get("heal")
-            return {**st, "heal": int(heal)} if isinstance(heal, int) and heal > 0 else st
+            if isinstance(heal, int) and heal > 0:
+                st["heal"] = int(heal)
+            slot = e.get("slot") if e.get("slot") in SLOTS else "weapon" if st.get("attack") else "armor" if st.get("defense") else None
+            if slot and st.get(SLOTS[slot]):
+                st["slot"] = slot
+            if isinstance(e.get("weight"), (int, float)):
+                st["weight"] = e["weight"]
+            if e.get("rarity") in RARITIES:
+                st["rarity"] = e["rarity"]
+            return st
     return {}
+
+
+def weight_of(meta, item):
+    """An item's weight in kg (world data, else 1 kg each), times how many you carry."""
+    return round(float(item_stats(meta, item["name"]).get("weight", 1)) * item.get("qty", 1), 2)
 
 
 # ---- power scale ----
