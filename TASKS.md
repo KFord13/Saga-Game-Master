@@ -13,7 +13,8 @@ numbers below are the new plan's numbers.
 - [x] Phase 1: real-model playtest harness (`sgm playtest`) and the baseline report (2026-11-15)
 - [x] Phase 2: the engine is a package of ten files (2026-11-15). Not done: resolve() is still one long
       function (420 lines) in actions.py; split it by action when a phase has to touch it.
-- [ ] Phase 3: narrator honesty, round 2, and the context budget
+- [x] Phase 3: narrator honesty, round 2 (0.12.0, 2026-11-15): background life, invented people and places,
+      copied sentences, copied notes, unrolled arrivals, the prompt guard. Left: see "Found in Phase 3".
 - [ ] Phase 4: measure models on this laptop (up to 2 downloads approved)
 - [ ] Phase 5: the living world
 - [ ] Phase 6: skills that cost something, signature skills, effects and injuries
@@ -36,12 +37,24 @@ numbers below are the new plan's numbers.
 - FIXED (0.11.0): the narrator ignored the player's quoted words; the engine writes them now. Still open
   (Phase 3): people invent small facts while talking ("you asked about registering earlier", "there is a
   small orientation fee"), and the narrator sometimes writes a thought line itself ("He thinks: ...").
-- Header leaks: openings sometimes start with "SCENE NOTES:" or "SCENE - Kingdom of Blumund." (Phase 3).
-- Possible inventions (rough count, Phase 3 labels them): 28 sentences in 17 of 37 narrations, mostly
-  crowds and townsfolk in busy places ("merchants set up their stalls", "townsfolk coming to draw water").
+- FIXED (0.12.0): header leaks ("SCENE NOTES:", the status line) are an audit rule now.
+- FIXED (0.12.0): invented crowds and townsfolk. Busy places have engine-written background life, and
+  people or places the scene lacks are an audit rule (the rough count was 28 sentences in 17 of 37 narrations).
 - Speed: 12,288 context runs 97% on the GPU at 41 tokens a second; 8,192 runs 100% on the GPU at 49. On the
   same scenarios a narrated turn took 7.4 s against 6.1 s (17% faster at 8,192). DECIDED: 12,288 stays (D8).
 - Gold set: 56 of 64 inputs read right (87%).
+
+## Found in Phase 3 (playtests/reports/*p3*.md, tests/labeled_narration.json)
+- The audit rules were tuned on the same 408 labeled sentences they are tested on. Check them on new real
+  narrations whenever the word lists change.
+- Not caught: invented NAMED places built from known words ("Tempest Market Street"), invented small facts in
+  speech ("you are here for orientation?", "goblins were spotted a week ago"), invented looks ("wings forming
+  behind Rimuru's back", "tall, muscular build"), invented objects outside the short object list ("a wooden
+  sign", "old furniture"). Speech facts and looks need card accuracy first (Phase 9).
+- World events do not change background life yet: after "was attacked by monsters" the vendors still call out
+  their prices (the mood line says "fearful"). Phase 5: let an event carry its own `ambient`.
+- Scenes are still rebuilt from scratch on every arrival (Phase 5).
+- resolve() is one 430-line function (actions.py). Split it by action when a phase has to touch it.
 
 ## Found in Phase 0, not fixed (outside that phase)
 - `uv run python -m sgm` does not read `~/.config/sgm/env` (only the `sgm` command loads it). Without it,

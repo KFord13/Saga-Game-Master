@@ -288,6 +288,71 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(st["scene"]["summary"], "A deeper tunnel.")
         self.assertEqual(st["clock"] - before, 30)
 
+    def test_busy_places_get_background_life_and_empty_places_get_none(self):
+        meta = self.save.meta()
+        city = {"location": "Kingdom of Blumund", "features": ["a market stall", "a stone well"]}
+        self.assertEqual(scene.ambient(meta, city), ["vendors calling out their prices", "shoppers drifting between the stalls",
+                                                     "townsfolk going about their day"])      # most specific first, 3 at most
+        self.assertEqual(scene.ambient(meta, {"location": "Deeper tunnel", "features": ["stone walls"]}), [])
+        self.assertEqual(scene.ambient(meta, {"location": "Wild", "features": ["a market stall"]}), [])    # the name says empty
+        self.assertEqual(scene.ambient(meta, {"location": "A town", "features": ["a stone floor"]}),       # "floor" in a
+                         ["townsfolk going about their day", "carts rattling over the paving stones"])     # feature empties nothing
+        del meta["ambient"]                                   # a world without the rules behaves as before
+        self.assertEqual(scene.ambient(meta, city), [])
+
+    def test_background_life_is_saved_told_to_the_narrator_and_is_only_scenery(self):
+        town = {**CAVE, "features": ["a market stall"], "npcs": [{"name": "a guild clerk", "desc": "tidy", "hostile": False}]}
+        self.m.scenes.append(town)
+        self.turn(A("travel", destination="north"), "go north")
+        sc = self.save.state()["scene"]
+        self.assertEqual(sc["ambient"], ["vendors calling out their prices", "shoppers drifting between the stalls"])
+        self.assertIn("Background life (scenery only", self.m.last_user)
+        self.assertIn("vendors calling out their prices, shoppers drifting", self.m.last_user)
+        clock = self.save.state()["clock"]
+        self.assertEqual(self.turn(A("talk", target="the vendors"), "talk to the vendors"), 0)       # nobody in particular
+        said = debuglog.last()["engine_lines"][0]
+        self.assertIn("The vendors are only the background of this place", said)
+        self.assertIn("a guild clerk", said)
+        self.assertEqual(self.save.state()["clock"], clock)
+        self.assertEqual(self.turn(A("attack", target="shoppers"), "attack the shoppers"), 0)
+        self.assertIn("only the background", debuglog.last()["engine_lines"][0])
+        self.assertEqual(self.turn(A("talk", target="a dragon"), "talk to a dragon"), 0)             # a plain absence still reads plainly
+        self.assertIn("There is no 'a dragon' here to talk to", debuglog.last()["engine_lines"][0])
+        old = {k: v for k, v in sc.items() if k != "ambient"}                                         # a scene saved before 0.12
+        self.assertNotIn("Background life", scene.scene_text(old))
+        self.assertEqual(scene.scene_text({**old, "ambient": []}), scene.scene_text(old))
+        state = self.save.state()                                                                     # and such a save still plays
+        state["scene"] = old
+        self.save.update_state(state)
+        self.m.drafts.append("The clerk looks up from the stall.")
+        self.assertEqual(self.turn(A("look"), "look around"), 1)
+        self.assertNotIn("Background life", self.m.last_user)
+        self.assertEqual(self.turn(A("talk", target="the vendors"), "talk to the vendors"), 0)
+        self.assertIn("There is no 'the vendors' here to talk to", debuglog.last()["engine_lines"][0])
+
+    def test_a_prompt_too_long_for_the_context_loses_the_digest_then_cards_never_the_rules(self):
+        from sgm.engine import narration
+        self.m.drafts += ["The cave is quiet all around you.", "Water gathers slowly in the pool."]   # no copied sentence, no retry
+        self.turn(A("look"), "look around")
+        whole = len(self.m.last_system) + len(self.m.last_user)
+        self.assertEqual(debuglog.last()["left_out"], [])                    # a normal prompt fits: nothing is touched
+        self.assertIn("(nothing older)", self.m.last_user)
+        real, debug = narration.CHARS_PER_TOKEN, config.DEBUG
+        self.addCleanup(setattr, narration, "CHARS_PER_TOKEN", real)
+        self.addCleanup(setattr, config, "DEBUG", debug)
+        room = whole - 600                                                   # pretend the context is 600 characters too small
+        narration.CHARS_PER_TOKEN = room / (config.NUM_CTX - llm.NARRATION_MAX_TOKENS - 150)
+        self.turn(A("look"), "look around")
+        self.assertLessEqual(len(self.m.last_system) + len(self.m.last_user), room + 1)
+        self.assertEqual(debuglog.last()["left_out"][:2], ["the older story digest", "the least relevant story cards"])
+        self.assertIn("STORY SO FAR (older facts, condensed):\n(left out this turn: no room)", self.m.last_user)
+        self.assertTrue(self.m.last_system.startswith(engine.NARRATOR_PROMPT))   # the rules are whole
+        for kept in ("SCENE (the only things that exist here):", "RECENT FACTS", "ENGINE RESULT (binding):", "[LOOK]"):
+            self.assertIn(kept, self.m.last_user)
+        config.DEBUG = True
+        self.assertIn("Left out of the prompt to fit the context: the older story digest and the least relevant story cards",
+                      debuglog.report())
+
     def test_scene_drops_invented_named_characters(self):
         bad = {**CAVE, "npcs": [{"name": "Zorgblat", "desc": "a stranger", "hostile": False},
                                 {"name": "a weary traveler", "desc": "tired", "hostile": False}]}
@@ -1350,6 +1415,86 @@ class StrictGameTests(unittest.TestCase):
         self.assertTrue(tracker.name_match("the knives", "knife") or tracker.name_match("knife", "rusty knife"))
         self.assertTrue(tracker.name_match("sword", "iron sword"))
         self.assertFalse(tracker.name_match("sword", "dagger"))
+
+
+class NarratorHonestyTests(unittest.TestCase):
+    """The audit rules of 0.12: invented people and places, copied sentences, copied notes, arrivals."""
+    CAVE_WORDS = audit.known_words("Wild. A damp cave with a low ceiling.", "stone walls", "a shallow pool", "Vine a male Slime")
+    SQUARE = audit.known_words("Kingdom of Blumund. A small square.", "a market stall", "a guild clerk", "a fruit vendor")
+
+    def setUp(self):
+        self.mode = config.AUDIT
+        config.AUDIT = "rules"
+        self.addCleanup(setattr, config, "AUDIT", self.mode)
+
+    MINE = ("invented people or place", "repeats an earlier narration", "copied the game's notes", "arrival the game did not roll")
+
+    def flagged(self, text, grounds, earlier=""):
+        return [p for _, p in audit.check(text, "", set(), set(), (), grounds, earlier) if p.startswith(self.MINE)]
+
+    def test_people_and_places_the_scene_lacks_are_flagged(self):
+        for bad, word in (("A group of students walks past.", "students"), ("You step out of your room.", "room"),
+                          ("The smell of bread drifts from a nearby bakery.", "bakery"),
+                          ("Townsfolk come to draw water.", "townsfolk"), ("People gather at the pool.", "people"),
+                          ("A figure steps from the shadows.", "figure"), ("Two guards watch the tunnel.", "guards")):
+            self.assertEqual(self.flagged(bad, self.CAVE_WORDS), [f"invented people or place: '{word}' is not in the SCENE"], bad)
+        for fine in ("Water drips from the low ceiling into the shallow pool.", "There are no other people around.",
+                     "The sound catches you off guard.", "There is room to breathe here.", "You move like a beast.",
+                     'A voice says, "The guards took the merchant to the castle."',      # people may talk about anyone
+                     "You are a Slime, a shapeshifting creature."):
+            self.assertEqual(self.flagged(fine, self.CAVE_WORDS), [], fine)
+        self.assertEqual(self.flagged("The clerk looks up while the vendor stacks fruit at the stall.", self.SQUARE), [])
+
+    def test_words_for_the_same_kind_of_thing_count_as_here(self):
+        self.assertEqual(self.flagged("The merchant waves from the shop on the plaza.", self.SQUARE), [])   # vendor, stall, square
+        self.assertNotEqual(self.flagged("People drift past the stall.", self.SQUARE), [])                  # no crowd in this scene
+        busy = self.SQUARE | audit.known_words("townsfolk going about their day")                           # background life
+        for fine in ("People drift past the stall.", "The crowd parts around you.", "A few early risers cross the bustling square."):
+            self.assertEqual(self.flagged(fine, busy), [], fine)
+        self.assertNotEqual(self.flagged("A knight rides through the crowd.", busy), [])                    # a knight is not a crowd
+
+    def test_the_creature_or_the_figure_points_at_whoever_is_here(self):
+        wolf = self.CAVE_WORDS | audit.known_words("a gray wolf") | audit.REFERENTS      # build_prompt adds these when anyone is here
+        self.assertEqual(self.flagged("The beast snarls, and the figure in the dark does not move.", wolf), [])
+        self.assertNotEqual(self.flagged("The beast snarls.", self.CAVE_WORDS), [])
+
+    def test_a_sentence_copied_from_an_earlier_narration_is_flagged(self):
+        before = "The pale stone pavement stretches before you. A stone fountain stands in the middle of the plaza. You nod."
+        got = self.flagged("A stone fountain stands in the middle of the plaza. Rimuru smiles. You nod.", None, before)
+        self.assertEqual(got, ["repeats an earlier narration word for word: describe this moment in new words"])
+        longer = self.flagged("A stone fountain stands in the middle of the plaza, its spray cold on your face.", None, before)
+        self.assertEqual(len(longer), 1)                                # an old sentence with a new ending is still a copy
+        self.assertEqual(self.flagged("The fountain in the plaza is made of stone.", None, before), [])
+
+    def test_the_games_own_notes_and_unrolled_arrivals_are_flagged(self):
+        for leak in ("SCENE DESCRIPTION:", "Vine, a male Slime (level 1), HP 13/13 (unhurt), power EP 3,000 (D).",
+                     "Your HP is 14/14.", "It is Day 1 08:00.", "No mechanical event occurs.",
+                     "The story will begin when you input a player action."):
+            self.assertTrue(self.flagged(leak, None)[0].startswith("copied the game's notes"), leak)
+        for arrival in ("In the distance, you hear the sound of footsteps.", "Whatever's coming, it's heading this way."):
+            self.assertTrue(any("arrival" in p for p in self.flagged(arrival, None)), arrival)
+        self.assertEqual(self.flagged("Your footsteps echo in the cave. It is a fine day.", None), [])
+        config.AUDIT = "names"                                          # the lighter mode keeps to names
+        self.assertEqual(self.flagged("SCENE: A group of students walks past.", self.CAVE_WORDS, "x"), [])
+
+    def test_the_rules_hold_on_real_labeled_sentences(self):
+        """tests/labeled_narration.json: 408 real narrator sentences labeled by hand. The rules were tuned on
+        them, so this guards against making them worse, it does not prove them on new text."""
+        data = json.loads((ROOT / "tests" / "labeled_narration.json").read_text())
+        total, hit, seen = {}, {}, set()
+        for t in data["turns"]:
+            grounds = set(t["grounds"].split()) | (audit.REFERENTS if t["anyone_here"] else set())
+            for d in t["drafts"]:
+                bad = {i for i, p in audit.check(d["text"], "", set(), set(), (), grounds, "\n".join(t["earlier"])) if p.startswith(self.MINE)}
+                for i, (s, label) in enumerate(zip(audit.sentences(d["text"]), d["labels"])):
+                    if len(s.strip()) >= 3 and (t["turn"], s.strip()) not in seen:
+                        seen.add((t["turn"], s.strip()))
+                        total[label] = total.get(label, 0) + 1
+                        hit[label] = hit.get(label, 0) + (i in bad)
+        self.assertGreaterEqual(sum(total.values()), 400)
+        self.assertGreaterEqual(hit["invented"] / total["invented"], 0.9)       # target 85%: 28 of 29 on this set
+        self.assertLessEqual(hit["fine"] / total["fine"], 0.02)                 # target under 5%: 1 of 324
+        self.assertGreaterEqual(hit["copied"] / total["copied"], 0.85)
 
 
 class SettingsTests(unittest.TestCase):

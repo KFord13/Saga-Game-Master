@@ -113,6 +113,19 @@ class LlmTests(unittest.TestCase):
         finally:
             config.SEED = None
 
+    def test_a_separate_director_can_run_on_the_cpu_only(self):
+        saved = (config.MODEL, config.DIRECTOR_MODEL, config.DIRECTOR_ON_CPU)
+        try:
+            config.MODEL, config.DIRECTOR_MODEL, config.DIRECTOR_ON_CPU = "big", "small", True
+            self.assertEqual(llm._payload([], True, model="small")["options"]["num_gpu"], 0)
+            self.assertNotIn("num_gpu", llm._payload([], True, narrator=True)["options"])     # the narrator keeps the GPU
+            config.DIRECTOR_MODEL = "big"                                    # one model for both: never pushed off the GPU
+            self.assertNotIn("num_gpu", llm._payload([], True, model="big")["options"])
+            config.DIRECTOR_MODEL, config.DIRECTOR_ON_CPU = "small", False   # the setting is off by default
+            self.assertNotIn("num_gpu", llm._payload([], True, model="small")["options"])
+        finally:
+            config.MODEL, config.DIRECTOR_MODEL, config.DIRECTOR_ON_CPU = saved
+
     def test_each_kind_of_call_gets_a_readable_label(self):
         self.assertEqual(llm._label_for({"properties": {"features": 1}}), "Building the scene")
         self.assertEqual(llm._label_for({"properties": {"kind": 1, "destination": 1}}), "Reading your action")

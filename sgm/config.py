@@ -16,6 +16,9 @@ MODEL = os.environ.get("SGM_MODEL") or os.environ.get("SAGA_MODEL") or "qwen3:8b
 # The "director" does the structured jobs (reading your input, building scenes, auditing).
 # By default it is the same model. Two different models on an 8 GB GPU means slow swapping.
 DIRECTOR_MODEL = os.environ.get("SGM_DIRECTOR_MODEL") or MODEL
+# SGM_DIRECTOR_GPU=off runs a DIFFERENT director model on the CPU only, so it never pushes the narrator out
+# of the GPU. Measured in Phase 4 (playtests/reports/2026-11-16-models.md) before anyone relies on it.
+DIRECTOR_ON_CPU = os.environ.get("SGM_DIRECTOR_GPU", "on") == "off"
 OLLAMA_URL = os.environ.get("SGM_OLLAMA_URL", "http://localhost:11434")
 KEEP_ALIVE = os.environ.get("SGM_KEEP_ALIVE", "30m")   # keep the model in VRAM between turns
 SEED = int(os.environ["SGM_SEED"]) if os.environ.get("SGM_SEED") else None   # a fixed model seed: the playtests set it

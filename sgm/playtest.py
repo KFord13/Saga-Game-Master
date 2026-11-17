@@ -118,6 +118,7 @@ def start_scene(spec, meta):
            "exits": [{"label": e["label"], "leads_to": e["leads_to"]} for e in sc.get("exits", [])]}
     if sc.get("shop"):
         out["shop"] = {"name": sc["shop"], "wares": scene.wares(meta)}
+    out["ambient"] = scene.ambient(meta, out)
     return out
 
 
@@ -184,20 +185,6 @@ def failures(expect, before, after, rec):
     return out
 
 
-def allowed_words(state, rec):
-    """Every word a narration may use for people and places this turn: what the scene holds, the engine
-    result, the player's own text, and who the player is."""
-    sc, p = state.get("scene") or {}, state["player"]
-    return audit.known_words(
-        sc.get("location", ""), sc.get("summary", ""), sc.get("mood", ""), (sc.get("shop") or {}).get("name", ""),
-        *sc.get("features", []), *sc.get("changes", []),
-        *(f"{x['name']} {x.get('desc', '')}" for x in sc.get("items", []) if not x.get("hidden")),
-        *(f"{x['name']} {x.get('desc', '')}" for x in sc.get("npcs", [])),
-        *(f"{e['label']} {e['leads_to']}" for e in sc.get("exits", [])),
-        *rec.get("engine_lines", []), rec.get("player_text", ""), p["name"], p["race"],
-        " ".join(i["name"] for i in p["inventory"]))
-
-
 def play_turn(save, name, i, text, expect, rng, opening_scene=None, opening=False):
     """Play one turn (or the opening) and return (record, before, after, debug record)."""
     before, mark, error = tracker.ensure_state(save.state()), debuglog.last(), ""
@@ -230,9 +217,13 @@ def play_turn(save, name, i, text, expect, rng, opening_scene=None, opening=Fals
             "cut": any(debuglog.cut_off(c) for c in calls),
             "no_room": any(c["prompt_tokens"] + llm.NARRATION_MAX_TOKENS > c["num_ctx"] for c in narr),
             "minutes": after["clock"] - before["clock"], "location": after["location"], "hp": after["player"]["hp"],
-            "inventions": [list(x) for x in audit.ungrounded(story, allowed_words(after, rec))]
-            if rec["outcome"] == "narrated" else [],
+            "inventions": [],
             "failed": failures(expect or {}, before, after, rec), "gaps": [], "error": rec.get("error", "")}
+    if rec["outcome"] == "narrated":      # what was really there this turn: for the count, and for labeling sentences later
+        lines = [l for l in rec["engine_lines"] if not l.startswith(("[INSIGHT]", "[THOUGHT]"))]
+        grounds = engine.build_prompt(save, after, save.meta(), text, lines)[6]
+        turn["grounds"], turn["scene"] = sorted(grounds), scene.scene_text(after["scene"])
+        turn["inventions"] = [list(x) for x in audit.ungrounded(story, grounds)]     # what is left after the audit
     return turn, before, after, rec
 
 
@@ -362,6 +353,7 @@ def report(recs):
     failed = [(t, f) for t in turns for f in t["failed"]]
     gaps = [(t, f) for t in turns for f in t.get("gaps", [])]
     flagged = [t for t in narrated if t["inventions"]]
+    caught = lambda key: sum(p.startswith(key) for t in narrated for d in t["drafts"] for p in d.get("problems", []))
     speeds = [c["tokens_per_second"] for c in narr if c.get("tokens_per_second")]
     ps = run.get("ollama") or {}
     model = (run.get("model") or "?").split("/")[-1]
@@ -381,8 +373,11 @@ def report(recs):
             ("Narrator speed", f"{statistics.median(speeds):.0f} tokens a second" if speeds else "not reported"),
             ("Audit", f"{sum(max(0, len(t['drafts']) - 1) for t in narrated)} rewrites, {sum(t['removed'] for t in narrated)} "
              f"sentences deleted, {sum(t['fallback'] for t in narrated)} plain-text fallbacks"),
-            ("Possible inventions", f"{sum(len(t['inventions']) for t in narrated)} sentences in {len(flagged)} of "
-             f"{len(narrated)} narrations (a rough count, not yet verified)")]
+            ("Caught in drafts", ", ".join(f"{caught(key)} {what}" for key, what in (
+                ("invented people or place", "invented people or places"), (audit.REPEAT, "copied old sentences"),
+                ("copied the game's notes", "copied notes"), ("arrival", "unrolled arrivals")))),
+            ("Invented people or places left", f"{sum(len(t['inventions']) for t in narrated)} sentences in {len(flagged)} of "
+             f"{len(narrated)} narrations the player saw")]
     if gold:
         rows.append(("Reading the player's text", f"{sum(g['kind_ok'] for g in gold)} of {len(gold)} action kinds right "
                      f"({100 * sum(g['kind_ok'] for g in gold) // len(gold)}%), {sum(g['ok'] for g in gold)} fully right "
@@ -393,7 +388,7 @@ def report(recs):
           + (f" Ollama: {ps['size_gb']} GB loaded, {ps['gpu_percent']}% on the GPU." if ps else ""), "",
           "## Headline", "", "| What | Result |", "|---|---|", *(f"| {k} | {v} |" for k, v in rows), "",
           "## Scenarios", "",
-          "| Scenario | Turns | Failed checks | Avg turn | Largest prompt | Rewrites | Deleted | Fallbacks | Possible inventions |",
+          "| Scenario | Turns | Failed checks | Avg turn | Largest prompt | Rewrites | Deleted | Fallbacks | Inventions left |",
           "|---|---|---|---|---|---|---|---|---|"]
     for name in sorted({t["scenario"] for t in turns}):
         ts = [t for t in turns if t["scenario"] == name]
@@ -428,7 +423,7 @@ def report(recs):
     for t in worst + clean:
         notes = [f"{max(0, len(t['drafts']) - 1)} rewrite(s)" if len(t["drafts"]) > 1 else "",
                  f"{t['removed']} sentence(s) deleted" if t["removed"] else "", "fell back to plain engine text" if t["fallback"] else "",
-                 "possible inventions: " + "; ".join(f"“{s}” ({w})" for s, w in t["inventions"]) if t["inventions"] else ""]
+                 "inventions left: " + "; ".join(f"“{s}” ({w})" for s, w in t["inventions"]) if t["inventions"] else ""]
         md += ["", f"### `{t['scenario']}` turn {t['i']}: `{t['input']}`" + ("" if score(t) else " (clean)"), "",
                "Engine: " + " / ".join(t["engine"][:4]), "", *("> " + l for l in t["narration"].splitlines() if l.strip())]
         md += ["", "Notes: " + ", ".join(n for n in notes if n) + "."] if any(notes) else []
@@ -437,14 +432,15 @@ def report(recs):
     return re.sub(r"\s*[—–]\s*", " - ", "\n".join(md)) + "\n"
 
 
-def run(names=(), quick=False, model=None, ctx=None, out_dir=None, seed=1, play=True, gold=True, out=print, label=None):
+def run(names=(), quick=False, model=None, ctx=None, out_dir=None, seed=1, play=True, gold=True, out=print, label=None,
+        director=None):
     """Play the scenarios and the gold set against the model and write the report. Returns (report path,
     number of failed checks), or (None, 1) if the model is not ready. A label goes into the file name, so a
     run after a change gets its own report instead of mixing with the one before."""
     saved = (config.MODEL, config.DIRECTOR_MODEL, config.NUM_CTX)
     try:
-        if model or ctx:
-            config.update(model=model, director=model, num_ctx=ctx)
+        if model or ctx or director:
+            config.update(model=model, director=director or model, num_ctx=ctx)
         err = llm.check()
         if err:
             out(err)
@@ -460,7 +456,8 @@ def run(names=(), quick=False, model=None, ctx=None, out_dir=None, seed=1, play=
                     f.write(json.dumps(dict(r, run=run_id), ensure_ascii=False) + "\n")
                 f.flush()
             keep([{"type": "run", "date": date.today().isoformat(), "version": config.VERSION, "model": config.MODEL,
-                   "director": config.DIRECTOR_MODEL, "num_ctx": config.NUM_CTX, "seed": seed,
+                   "director": config.DIRECTOR_MODEL + (" (on the CPU)" if config.DIRECTOR_ON_CPU and config.DIRECTOR_MODEL != config.MODEL else ""),
+                   "num_ctx": config.NUM_CTX, "seed": seed,
                    "temperature": config.NARRATOR_OPTIONS["temperature"], "card_budget": config.CARD_CHAR_BUDGET,
                    "ollama": ollama_ps()}])
             for scn in scenarios(names, quick) if play else []:

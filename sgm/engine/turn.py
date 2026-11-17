@@ -10,7 +10,7 @@ from .base import OPENING, Result, player_said, speech
 from .advisors import advisor_speech
 from .world_sim import new_scene
 from .actions import hint, intent_text, read_action, resolve
-from .narration import build_prompt, narrate, npc_thought
+from .narration import LEFT_OUT, build_prompt, narrate, npc_thought
 
 
 def run_turn(save, text, R, state, rec=None):
@@ -65,7 +65,7 @@ def run_turn(save, text, R, state, rec=None):
     save.add_turn(text, "\n".join(R.lines), narration, state, R.events)
     if rec is not None:
         debuglog.record({**rec, "outcome": "narrated", "engine_lines": R.lines, "attempts": trace,
-                         "narration": narration, "removed": removed, "plain_text": rejected,
+                         "narration": narration, "removed": removed, "plain_text": rejected, "left_out": list(LEFT_OUT),
                          "narrate_seconds": round(time.time() - t0, 2)})
     return True
 

@@ -62,6 +62,8 @@ def report():
         lines.append(f"Biggest prompt: {tokens:,} of {ctx:,} tokens ({100 * tokens // ctx}% of the context)"
                      + (". WARNING: it was too long and Ollama cut part of it off; lower the card budget or raise the context."
                         if cut else "."))
+    if r.get("left_out"):
+        lines.append("Left out of the prompt to fit the context: " + " and ".join(r["left_out"]) + ".")
     for i, a in enumerate(r.get("attempts", []), 1):
         lines.append(f"Draft {i}: " + ("passed" if not a["problems"] else "; ".join(a["problems"])))
     if r.get("removed"):

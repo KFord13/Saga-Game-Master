@@ -84,6 +84,13 @@ def resolve(save, state, action, rng, meta):
     name = p["name"]
 
     def refuse(msg):
+        if msg.startswith("There is no '"):     # background life is scenery: there is no one in particular to act on
+            asked = set(tracker.tokens(target_q))
+            crowd = next((a for a in sc.get("ambient", []) if asked and asked <= set(tracker.tokens(a))), None)
+            if crowd:
+                msg = (f"The {crowd.split()[0]} are only the background of this place: no one among them stands out. "
+                       + ("Someone in particular is here: " + ", ".join(n["name"] for n in sc["npcs"]) + "."
+                          if sc["npcs"] else "Nobody in particular is here."))
         R.lines, R.refused = ["[ENGINE] " + msg], True
         return R
 

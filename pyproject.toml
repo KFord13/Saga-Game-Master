@@ -1,6 +1,6 @@
 [project]
 name = "sgm"
-version = "0.11.0"
+version = "0.12.0"
 description = "Saga GameMaster (SGM): a local, engine-driven text adventure with an LLM narrator"
 requires-python = ">=3.11"
 dependencies = [

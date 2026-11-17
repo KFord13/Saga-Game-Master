@@ -196,7 +196,7 @@ class PlaytestTests(unittest.TestCase):
         recs = [{"type": "run", "run": "r", "date": "2026-11-15", "version": "0.10.0", "model": "hf.co/x/Wayfarer:Q3", "director": "d",
                  "num_ctx": 12288, "seed": 1, "temperature": 0.8, "card_budget": 30758, "ollama": {"size_gb": 7.1, "gpu_percent": 97}},
                 turn(0, [call("Reading your action", 3.0, 5000, 1100), call("Narrating", 7.0, 36000, 9000)],
-                     inventions=[["A group of students walks past.", "group"]], drafts=[{"problems": ["invented name: Zorg"]}, {"problems": []}]),
+                     inventions=[["A group of students walks past.", "group"]], drafts=[{"problems": ["invented name: Zorg", "invented people or place: 'students' is not in the SCENE"]}, {"problems": []}]),
                 turn(1, [call("Reading your action", 2.0, 5000, 1100), call("Narrating", 5.0, 99000, 6147)], cut=True,
                      failed=["kind: wanted 'look', got 'talk'"]),
                 {"type": "gold", "run": "r", "i": 0, "in": "cave", "text": "atack beast", "want": ["attack"], "got": "check",
@@ -207,7 +207,9 @@ class PlaytestTests(unittest.TestCase):
                      "| Slowest step | narrating: 6.0 s on average, 7.0 s at worst |",
                      "largest 9,000 of 12,288 (73%)", "| Prompts cut off by Ollama | 1 turns |", "| Narrator speed | 31 tokens a second |",
                      "| Audit | 1 rewrites, 0 sentences deleted, 0 plain-text fallbacks |",
-                     "1 sentences in 1 of 2 narrations", "0 of 1 action kinds right (0%)",
+                     "| Caught in drafts | 1 invented people or places, 0 copied old sentences, 0 copied notes, 0 unrolled arrivals |",
+                     "| Invented people or places left | 1 sentences in 1 of 2 narrations the player saw |",
+                     "0 of 1 action kinds right (0%)",
                      "`05-city` turn 1, `look around` (narrated): kind: wanted 'look', got 'talk'",
                      "`atack beast` (cave): read as **check**, wanted attack", "invented name: Zorg",
                      "“A group of students walks past.” (group)"):
@@ -227,14 +229,15 @@ class PlaytestTests(unittest.TestCase):
         finally:
             config.DEBUG, debuglog._last = saved
 
-    def test_possible_inventions_are_counted_but_nothing_is_deleted_for_them(self):
+    def test_possible_inventions_are_what_the_audit_rule_flags(self):
         cave = audit.known_words("A damp cave with a low ceiling", "stone walls", "a shallow pool", "flat stone")
         hits = audit.ungrounded('You step out of your room. A group of students walks past. "My brother is a guard," she says. '
                                 "Water drips from the stone walls.", cave)
-        self.assertEqual([w for _, w in hits], ["room", "group"])                   # spoken words and the scene's own things are fine
+        self.assertEqual([w for _, w in hits], ["room", "students"])                # spoken words and the scene's own things are fine
         town = cave | audit.known_words("a guild clerk", "a market stall")
         self.assertEqual(audit.ungrounded("The clerk nods beside the market stalls.", town), [])
-        self.assertEqual(audit.check("A group of students walks past.", "", cave, cave), [])     # not a rule yet: no change in play
+        self.assertEqual(audit.check("A group of students walks past.", "", cave, cave), [])     # without the scene's words: no rule
+        self.assertEqual(len(audit.check("A group of students walks past.", "", cave, cave, (), cave)), 1)
 
 
 if __name__ == "__main__":

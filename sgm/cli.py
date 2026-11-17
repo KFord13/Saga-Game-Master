@@ -86,6 +86,7 @@ def run(argv):
     p.add_argument("scenarios", nargs="*", help="which ones, by number or part of the name (default: all)")
     p.add_argument("--quick", action="store_true", help="only the scenarios marked quick and the first 15 gold inputs")
     p.add_argument("--model", help="test this model as narrator and director (default: your settings)")
+    p.add_argument("--director", help="test this model as the director only (reading your text, building scenes)")
     p.add_argument("--ctx", type=int, help="test this context size in tokens")
     p.add_argument("--out", help="folder for the report (default: playtests/reports)")
     p.add_argument("--seed", type=int, default=1, help="dice and model seed (default 1)")
@@ -99,7 +100,7 @@ def run(argv):
     if a.cmd == "playtest":
         from . import playtest
         _, failed = playtest.run(a.scenarios, a.quick, a.model, a.ctx, a.out, a.seed,
-                                 play=not a.gold_only, gold=not a.no_gold, label=a.label)
+                                 play=not a.gold_only, gold=not a.no_gold, label=a.label, director=a.director)
         raise SystemExit(1 if failed else 0)
     elif a.cmd == "import-aid":
         importer.run(a.file, a.world)

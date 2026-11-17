@@ -1,4 +1,4 @@
-# SGM: Saga GameMaster (v0.11)
+# SGM: Saga GameMaster (v0.12)
 
 A local text adventure for anime worlds. Python owns the truth (dice, inventory, quests, the scene,
 the world clock). The model only reads your input and describes what the engine already decided.
@@ -42,7 +42,12 @@ those on purpose.
   you take a hit). Stronger foes are much stronger: each power tier is +5 to hit and x3 damage.
 - While you are away, the world rolls its own events (attacks, fires, festivals). Coming back,
   you see the damage, the mood, and who left.
-- Every narration is checked sentence by sentence; bad sentences are rewritten or deleted.
+- Busy places (a city, a market, a guild, a village) have background life the engine wrote down, such as
+  "townsfolk going about their day" (world.json `ambient`). It is scenery: these people never talk to you or
+  act, and the game says so if you try. Empty places (a cave, a dungeon floor) have none.
+- Every narration is checked sentence by sentence; bad sentences are rewritten or deleted: invented names,
+  objects, people and places the scene does not have, sudden events and arrivals, time skips, and the game's
+  own notes copied into the story. A sentence copied from an earlier narration is sent back for new words.
 - The narrator gets the scene, your inventory, your quests, the last 20 facts in full and a
   day-by-day digest of everything older, all written by the engine, never by the narrator.
 

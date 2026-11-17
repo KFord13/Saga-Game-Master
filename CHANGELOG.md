@@ -1,11 +1,42 @@
 # Changelog
 
-## Unreleased
-Under the hood (nothing you can see changes)
+## 0.12.0
+Narrator honesty, round 2 (measured on real narrations from this laptop)
+- Busy places have background life. In a city, a market, a guild or a village the engine writes down a line
+  such as "townsfolk going about their day" when the scene is built (rules: world.json `ambient`). The narrator
+  may mention it in passing; these people never talk to you or act. Try to talk to them or attack them and
+  the game says they are only the background, and names who is really here (no time passes). Empty places
+  (a cave, a dungeon floor) get none.
+- Invented people and places are caught. A sentence that brings in people, creatures, a room or a building
+  the scene does not have ("a group of students walks past", "the smell of bread from a nearby bakery") is
+  sent back for a rewrite, and deleted if the narrator insists. Words for the same kind of thing count
+  together: if townsfolk are here, "people" and "the crowd" are fine.
+- Copied sentences are caught. The narrator often repeated whole sentences from its earlier narrations,
+  sometimes describing a place you had already left. A copied sentence is sent back for new words.
+- The game's own notes are caught: headings like "SCENE DESCRIPTION:", the status line with HP and level,
+  talk about "the engine".
+- Arrivals the dice did not roll are caught ("the sound of approaching footsteps", "whatever's coming, it's
+  heading this way").
+- A prompt can no longer be too long for the context. If one would be, the game leaves out the older-story
+  digest first, then the least relevant story cards, then the style reference, never the rules, and /debug
+  says so. No playtest prompt has needed it yet (the largest used 69% of the context).
+
+- Tried and dropped: shorter narrator instructions. On the same 18 turns they broke more rules (10 first drafts
+  against 6), needed 17 rewrites against 11 and made turns 2 s slower, so the old instructions stay.
+
+Numbers (Wayfarer-12B Q3_K_M, 12,288 context, scenarios 2, 5, 7, 8 and 10, seed 1; reports *-p3-*.md)
+- Average narrated turn 11.6 s before, 10.4 s after. 0 failed engine checks before and after.
+- On 408 real sentences labeled by hand, the new rules catch 28 of 29 invented ones and wrongly flag 1 of 324
+  fine ones. The rules were tuned on these same sentences, so new text will do somewhat worse.
+
+Under the hood
 - The 1,630-line engine file is now a folder of ten smaller files (sgm/engine/), one per subject: fights,
   growing stronger, people, advisors, the world moving on, reading your action, narrating, the turn.
-- A new "golden" test records exactly what the engine decides in every playtest scenario. The split left
-  every engine line and every prompt sent to the model identical.
+- A "golden" test records exactly what the engine decides in every playtest scenario. The split left every
+  engine line and every prompt sent to the model identical.
+- tests/labeled_narration.json: 408 real narrator sentences labeled by hand (fine, invented, copied, notes).
+  A test holds the new rules to it.
+- The playtest report shows what the audit caught in drafts and what was left in the story.
 
 ## 0.11.0
 AI Dungeon features

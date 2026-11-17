@@ -935,5 +935,91 @@
   },
   "souls": {
     "per_power": 100
+  },
+  "ambient": {
+    "max": 3,
+    "empty": [
+      "ruin",
+      "ruined",
+      "abandoned",
+      "forgotten",
+      "sealed",
+      "dungeon",
+      "labyrinth",
+      "floor",
+      "mausoleum",
+      "desert",
+      "wild"
+    ],
+    "life": [
+      {
+        "where": [
+          "market",
+          "marketplace",
+          "bazaar",
+          "stall"
+        ],
+        "life": [
+          "vendors calling out their prices",
+          "shoppers drifting between the stalls"
+        ]
+      },
+      {
+        "where": [
+          "guild",
+          "tavern"
+        ],
+        "life": [
+          "adventurers trading stories nearby"
+        ]
+      },
+      {
+        "where": [
+          "city",
+          "capital",
+          "town",
+          "kingdom",
+          "nation",
+          "empire",
+          "dynasty",
+          "street",
+          "square",
+          "plaza"
+        ],
+        "life": [
+          "townsfolk going about their day",
+          "carts rattling over the paving stones"
+        ]
+      },
+      {
+        "where": [
+          "village",
+          "hamlet",
+          "settlement"
+        ],
+        "life": [
+          "villagers busy with their chores"
+        ]
+      },
+      {
+        "where": [
+          "academy",
+          "school"
+        ],
+        "life": [
+          "students hurrying between lessons"
+        ]
+      },
+      {
+        "where": [
+          "palace",
+          "castle",
+          "fortress"
+        ],
+        "life": [
+          "guards standing at their posts"
+        ]
+      }
+    ]
   }
 }

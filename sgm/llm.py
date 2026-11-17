@@ -35,6 +35,8 @@ def _payload(messages, stream, fmt=None, temperature=0.8, model=None, narrator=F
         options.update(config.NARRATOR_OPTIONS)
     if num_predict:
         options["num_predict"] = num_predict
+    if config.DIRECTOR_ON_CPU and model == config.DIRECTOR_MODEL != config.MODEL:
+        options["num_gpu"] = 0                 # no layers on the GPU: the narrator keeps the VRAM to itself
     if config.SEED is not None:
         options["seed"] = config.SEED          # the same prompt gives the same answer (playtests)
     p = {"model": model, "messages": messages, "stream": stream, "options": options,

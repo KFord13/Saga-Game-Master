@@ -50,8 +50,22 @@ result the engine already decided. It never decides what exists or what happened
   no room left go in as their opening sentence. Card count does not cost context, generic keys do.
 - tracker.py: inventory, quests, journal, places, story digest, name matching.
 - scene.py: generated once on arrival and saved. Hidden items never appear in narrator prompts.
-- audit.py: sentence-level rules (names, objects, sudden events, time skips, absent canon characters
-  acting) plus the third-person style check (index -2: rewrite, never delete).
+  scene.ambient(): background life ("townsfolk going about their day") from world.json `ambient` (`life`
+  rules matched on the place's name, features and shop; `empty` words matched on the NAME only; `max`).
+  Decided once by the engine, saved as scene["ambient"], shown to the narrator as scenery. Acting on it is
+  refused in resolve() with its own message. A scene or a world without it behaves as before.
+- audit.py: sentence-level rules (names, objects, sudden events, unrolled arrivals, time skips, absent canon
+  characters acting, the game's notes copied into the story: LEAKS) plus two "rewrite, never delete" checks:
+  third person (index -2) and a sentence copied from an earlier narration (REPEAT). Invented people and
+  places: ungrounded() flags a PEOPLE_WORDS / PLACE_WORDS word when nothing of its GROUPS is in `grounds`,
+  the words of what is really here (built in build_prompt from the scene, the engine result, the player's
+  text and the cards of this place, the people present and the player's skills; NOT keyword-matched lore).
+  REFERENTS ("the figure", "the beast") are added when anyone is present. Tune the lists only against
+  tests/labeled_narration.json (408 real sentences labeled by hand; the test holds the catch and
+  wrong-flag rates) and check new real narrations afterwards: the lists were tuned on that file.
+- narration.build_prompt returns (system, user, facts, known, vocab, absent, grounds, earlier). If the prompt
+  is too long for the context it drops the digest, then the last cards, then the style reference
+  (narration.LEFT_OUT, shown by /debug); the rules are never cut.
 - config.py: update() and save_settings() change the model settings live (settings panel, /settings).
 - llm.py: every call streams; JSON reading stops at the first complete object (then reads one more chunk:
   Ollama's closing chunk carries prompt_eval_count); token and time caps; progress and perf reported
@@ -65,8 +79,6 @@ result the engine already decided. It never decides what exists or what happened
   engine.begin(save, rng, scene) take the dice and a ready-made start scene for that. Reports go to
   playtests/reports (commit the .md, never the .jsonl). tests/test_sgm_playtest.py plays every scenario
   offline; a new scenario must pass its own checks there.
-- audit.ungrounded(): counts sentences that bring in people or places the scene lacks. Measure only, not
-  enforced (Phase 3 decides, from labeled data).
 - ui.py: plain-terminal output, with a backend hook the app replaces.
 - tui.py: the Textual app. The game runs unchanged in a thread; stdout/stdin are redirected. Display
   goes through one ordered queue (typewriter, dice animation). Autocomplete reads the scene from the

@@ -10,26 +10,37 @@ from .advisors import card_gist
 
 
 # ---------------------------------------------------------------- narrating
+CHARS_PER_TOKEN = 3.5   # measured on real prompts: 4.0 to 4.4 characters a token, so 3.5 leaves a margin
+LEFT_OUT = []           # what the last prompt had to leave out to fit the context (for the debug record)
+
+
 def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
     recent = save.recent(config.RECENT_TURNS)
     last_text = recent[-1]["narration"] if recent else ""
     index = save.index()
     p = state["player"]
     pins = (list(state.get("pins", [])) if save.turn_count() < 4 else []) + list(extra_pins)
+    skill_texts = []
     for t in p["techniques"]:                        # your own skills: the narrator always knows what they do
         c = index.find(t, kind="skill")
         if c and tracker.name_match(t, c["name"]):
             pins.append(c["id"])
+            skill_texts.append(c["text"][:config.PIN_CHAR_LIMIT])
     here = index.find(state["location"])
+    local = []                                       # cards about this place and the people in it: part of "here"
     if here and here["kind"] == "location":
         pins.append(here["id"])                      # so people can talk about who rules this place
+        local.append(here["text"][:config.PIN_CHAR_LIMIT])
     for npc in state["scene"]["npcs"]:               # and everyone present speaks in character
         c = index.find(npc["name"])
         if c and c["kind"] in ("character", "race"):
             pins.append(c["id"])
+            local.append(c["text"][:config.PIN_CHAR_LIMIT])
     cards = index.select(user_input, last_text, pins)
     notes = "\n".join("- " + n for n in meta.get("narrator_notes", []))
-    sections = [
+    system = NARRATOR_PROMPT + ("\n\nWORLD NOTES:\n" + notes if notes else "")
+    digest = tracker.story_digest(state, config.JOURNAL_FACTS, config.STORY_DIGEST_CHARS) or "(nothing older)"
+    here_text = [
         "WORLD STATE:\n" + "\n".join(filter(None, [
             f"Player: {p['name']}, a {ui.kind_text(p)} (level {p['level']}), HP {p['hp']}/{p['max_hp']} ({condition(p)}), "
             f"power {ui.power_text(meta, p)}"
@@ -46,28 +57,47 @@ def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
         + tracker.present_memory(state, state["scene"]),
         "INVENTORY:\n" + tracker.inventory_text(p["inventory"]),
         "ACTIVE QUESTS:\n" + tracker.quests_text(state),
-        "STORY SO FAR (older facts, condensed):\n" + (tracker.story_digest(state, config.JOURNAL_FACTS, config.STORY_DIGEST_CHARS) or "(nothing older)"),
-        "RECENT FACTS (authoritative, written by the game):\n" + tracker.facts_text(state, config.JOURNAL_FACTS),
-        "CARDS (background lore only; people named here are NOT present unless SCENE lists them):\n" + (cards or "(none)"),
     ]
+    recent_facts = "RECENT FACTS (authoritative, written by the game):\n" + tracker.facts_text(state, config.JOURNAL_FACTS)
     essentials, note = (save.get_kv("essentials") or "").strip(), (save.get_kv("note") or "").strip()
-    if essentials:                                   # the player's own lore: known, like a card, never presence
-        sections.insert(-1, "PLOT ESSENTIALS (background the player wrote: lore, not presence; people named here are "
-                            "NOT here unless SCENE lists them):\n" + essentials)
-    facts = "\n\n".join(sections)
     style = ("STYLE REFERENCE ONLY (do not continue events from it; the facts above are what happened):\n"
              + "\n".join(ENGINE_WRITTEN.sub("", t["narration"]).strip() for t in recent)) if recent else ""
     said = player_said(user_input)
-    user = (facts + "\n\n" + style
-            + (f"\n\nAUTHOR'S NOTE (how the player wants the story told: style only, never a fact; it changes nothing "
-               f"that happens): {note}" if note else "")
-            + f"\n\nPLAYER ATTEMPT: {user_input}"
-            + (f"\n\nPLAYER SAID (the game has already written this line; do not repeat it): {said}" if said else "")
-            + "\n\nENGINE RESULT (binding):\n"
-            + ("\n".join(lines) or "(no mechanical event)") + "\n\nNarrate only this result, in the allowed style."
-            + (" This is the opening: describe the starting surroundings using only the SCENE facts, then narrate the ENGINE RESULT."
-               if user_input == OPENING else ""))
-    system = NARRATOR_PROMPT + ("\n\nWORLD NOTES:\n" + notes if notes else "")
+
+    def compose():
+        facts = "\n\n".join([
+            *here_text, "STORY SO FAR (older facts, condensed):\n" + digest, recent_facts,
+            *(["PLOT ESSENTIALS (background the player wrote: lore, not presence; people named here are "   # known like a card
+               "NOT here unless SCENE lists them):\n" + essentials] if essentials else []),
+            "CARDS (background lore only; people named here are NOT present unless SCENE lists them):\n" + (cards or "(none)")])
+        user = (facts + "\n\n" + style
+                + (f"\n\nAUTHOR'S NOTE (how the player wants the story told: style only, never a fact; it changes nothing "
+                   f"that happens): {note}" if note else "")
+                + f"\n\nPLAYER ATTEMPT: {user_input}"
+                + (f"\n\nPLAYER SAID (the game has already written this line; do not repeat it): {said}" if said else "")
+                + "\n\nENGINE RESULT (binding):\n"
+                + ("\n".join(lines) or "(no mechanical event)") + "\n\nNarrate only this result, in the allowed style."
+                + (" This is the opening: describe the starting surroundings using only the SCENE facts, then narrate the ENGINE RESULT."
+                   if user_input == OPENING else ""))
+        return facts, user
+
+    facts, user = compose()
+    # Insurance: Ollama silently cuts the START of a prompt that is too long, and the rules are there. No playtest
+    # prompt has come close (69% of the context at most), but a long game may. Lowest priority goes first.
+    room, left_out = int((config.NUM_CTX - llm.NARRATION_MAX_TOKENS - 150) * CHARS_PER_TOKEN), []
+    if len(system) + len(user) > room:
+        digest, left_out = "(left out this turn: no room)", ["the older story digest"]
+        facts, user = compose()
+        over = len(system) + len(user) - room
+        if over > 0:                                 # whole cards only; the least relevant ones are last
+            cards = cards[:max(0, len(cards) - over)].rpartition("\n")[0]
+            left_out.append("the least relevant story cards")
+            facts, user = compose()
+            if len(system) + len(user) > room and style:
+                style = ""
+                left_out.append("the style reference")
+                facts, user = compose()
+    LEFT_OUT[:] = left_out
     known = audit.known_words(
         facts, user_input, "\n".join(lines),
         " ".join(c["name"] + " " + " ".join(c["keywords"]) for c in index.cards))
@@ -75,10 +105,25 @@ def build_prompt(save, state, meta, user_input, lines, extra_pins=()):
     audit_facts = facts + "\n\nENGINE RESULT:\n" + "\n".join(lines) + "\n\nPLAYER TEXT: " + user_input
     # canon characters who are not here (and not part of this turn's result) may be talked about, never act
     here_now = {n["name"].lower() for n in state["scene"]["npcs"]} | {p["name"].lower()}
-    said = "\n".join(lines).lower()
+    result = "\n".join(lines).lower()
     absent = [c["name"] for c in index.cards if c["kind"] == "character" and not c.get("deprecated")
-              and c["name"].lower() not in here_now and c["name"].lower() not in said]
-    return system, user, audit_facts, known, vocab, absent
+              and c["name"].lower() not in here_now and c["name"].lower() not in result]
+    # What is really here, for the audit's "invented people or place" rule: the scene, the people, what just
+    # happened, and the cards of this place, of the people present and of your own skills. NOT the lore cards a
+    # keyword pulled in: a card about a far city does not put a crowd here. Built from the facts themselves,
+    # not from the prompt text, so that headings like "People present: none" do not count as people.
+    sc = state["scene"]
+    grounds = audit.known_words(
+        sc["location"], sc["summary"], sc.get("mood", ""), (scene.shop_here(sc) or {}).get("name", ""),
+        *sc["features"], *sc.get("changes", []), *sc.get("ambient", []),
+        *(f"{x['name']} {x['desc']}" for x in scene.visible_items(sc)), *(f"{n['name']} {n['desc']}" for n in sc["npcs"]),
+        *(f"{e['label']} {e['leads_to']}" for e in sc["exits"]),
+        p["name"], ui.kind_text(p), " ".join(i["name"] for i in p["inventory"]), tracker.quests_text(state),
+        tracker.facts_text(state, config.JOURNAL_FACTS), user_input, "\n".join(lines), *local, *skill_texts)
+    if sc["npcs"]:
+        grounds |= audit.REFERENTS                   # "the creature", "the figure": someone is here to point at
+    earlier = "\n".join(ENGINE_WRITTEN.sub("", t["narration"]) for t in recent)
+    return system, user, audit_facts, known, vocab, absent, grounds, earlier
 
 
 def npc_thought(save, state, meta, text, story, pins, thinker):
@@ -98,7 +143,7 @@ def npc_thought(save, state, meta, text, story, pins, thinker):
     if len(thought.split()) < 4 or thought.lower().startswith((who.lower(), "he ", "she ")):
         return ""                                      # too thin, or about themselves in the third person
     if config.AUDIT != "off":
-        _, _, _, known, vocab, absent = build_prompt(save, state, meta, text, story, pins)
+        _, _, _, known, vocab, absent, *_ = build_prompt(save, state, meta, text, story, pins)
         if audit.check(thought, "", known | audit.known_words(gist), vocab | audit.known_words(gist), absent):
             return ""
     return f"({who[0].upper() + who[1:]} thinks: {thought})"
@@ -116,8 +161,9 @@ def narrate(save, state, meta, user_input, lines, trace=None, pins=()):
     """Returns (narration, removed_count, rejected). A draft that breaks the rules is rewritten up to
     AUDIT_RETRIES times. If it still breaks them, the bad sentences are deleted and the rest is kept.
     Only if almost nothing is left does the game fall back to plain engine text. Style problems
-    (talking about the player in the third person) ask for a rewrite but never delete anything."""
-    system, user, facts, known, vocab, absent = build_prompt(save, state, meta, user_input, lines, pins)
+    (talking about the player in the third person, copying an old sentence) ask for a rewrite but never
+    delete anything."""
+    system, user, facts, known, vocab, absent, grounds, earlier = build_prompt(save, state, meta, user_input, lines, pins)
     name = state["player"]["name"]
     problems, draft = [], ""
     for _ in range(config.AUDIT_RETRIES + 1):
@@ -125,12 +171,12 @@ def narrate(save, state, meta, user_input, lines, trace=None, pins=()):
                                        + "; ".join(p for _, p in problems[:4])
                                        + ". Rewrite it using only the facts above, and nothing new.")
         draft = llm.generate([{"role": "system", "content": system}, {"role": "user", "content": u}])
-        problems = audit.check(draft, facts, known, vocab, absent) + audit.style_problems(draft, name)
+        problems = audit.check(draft, facts, known, vocab, absent, grounds, earlier) + audit.style_problems(draft, name)
         if trace is not None:
             trace.append({"draft": draft, "problems": [p for _, p in problems]})
         if not problems:
             return draft, 0, False
-    hard = [x for x in problems if x[0] != -2]
+    hard = [x for x in problems if x[0] != -2 and not x[1].startswith(audit.REPEAT)]
     if not hard:
         return draft, 0, False                    # only the style problem is left: keep the draft
     cleaned = audit.scrub(draft, hard)

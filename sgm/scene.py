@@ -89,6 +89,25 @@ def wares(meta):
             if w.get("name") and isinstance(w.get("price"), int) and w["price"] > 0]
 
 
+def ambient(meta, sc):
+    """Background life for a busy place: people who are scenery, not characters ("townsfolk going about their
+    day"). The engine decides it from the world's `ambient` rules and the place's name and features, once,
+    and it is saved with the scene. An empty place gets none; a world without the rules gets none."""
+    rules = meta.get("ambient") or {}
+    blob = " ".join([sc["location"], *sc["features"], (sc.get("shop") or {}).get("name", "")])
+
+    def has(words, text):
+        return bool(words) and bool(re.search(r"\b(?:" + "|".join(map(re.escape, words)) + r")(?:e?s)?\b", text, re.I))
+
+    if has(rules.get("empty"), sc["location"]):      # the place's NAME says nobody lives here ("Sealed Cave", "Floor 50")
+        return []
+    out = []
+    for rule in rules.get("life", []):
+        if has(rule.get("where"), blob):
+            out += [text for text in rule.get("life", []) if text not in out]
+    return out[:int(rules.get("max", 3))]
+
+
 def build(save, state, meta, rng, location=None, seeds=()):
     """Generate and validate a scene for `location`. `seeds` are quest things the engine places."""
     location = location or state["location"]
@@ -138,6 +157,7 @@ def build(save, state, meta, rng, location=None, seeds=()):
             scene["features"].append(SHOP_FALLBACK)
             pick = SHOP_FALLBACK
         scene["shop"] = {"name": pick, "wares": wares(meta)}
+    scene["ambient"] = ambient(meta, scene)
     return scene
 
 
@@ -163,6 +183,9 @@ def scene_text(scene):
     lines.append("People and creatures present: " + (", ".join(
         n["name"] + (" (hostile)" if n["hostile"] else "") + (" (your companion)" if n.get("companion") else "")
         for n in scene["npcs"]) or "none"))
+    if scene.get("ambient"):      # a scene saved before 0.12 has none
+        lines.append("Background life (scenery only: they stay in the background, never speak to the player, never "
+                     "come closer, never do anything that matters): " + ", ".join(scene["ambient"]))
     lines.append("Exits: " + (", ".join(f"{e['label']} (leads to {e['leads_to']})" for e in scene["exits"]) or "none"))
     if scene.get("changes"):
         lines.append("Changes since you were last here: " + "; ".join(scene["changes"]))
