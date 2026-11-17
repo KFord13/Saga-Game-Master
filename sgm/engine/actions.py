@@ -9,7 +9,7 @@ from .progression import (award_xp, evolve, grow_power, needs_text, offer_evolut
 from .combat import (drop_loot, equip, escape_difficulty, fighter, gear, get_foe, hostile_present, leave_party,
                      party_here, strike)
 from .social import finish_quests, give_name, given_name, make_quest, name_npc
-from .advisors import advisor, advisor_notices, analyze, asks_advisor
+from .advisors import TOPICS, advisor, advisor_notices, analyze, asks_advisor
 from .world_sim import absence_events, maybe_encounter, new_scene
 
 
@@ -549,6 +549,7 @@ def read_action(state, meta, text):
     if (advisor(state, meta) and ASKING.search(text) and '"' not in text
             and (action["kind"] in ("unclear", "other", "look") or (action["kind"] == "talk" and action["target"].lower() == "none"))):
         action["kind"] = "insight"                          # with an advisor skill, a question goes to it unasked
-    elif action["kind"] == "other" and nothing and QUESTION.search(text):
+    elif nothing and (action["kind"] == "other" and QUESTION.search(text)
+                      or action["kind"] == "check" and dict(TOPICS)["guide"].search(text)):
         action["kind"] = "unclear"                          # "what can i do?" gets the list of what you can do
     return action

@@ -21,7 +21,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Select, Static
 
-from . import config, theme, ui, world
+from . import art, config, theme, ui, world
 from .theme import blend
 
 # The color roles (theme.py lists them). These are NOT constants: set_palette() rebinds them when the
@@ -56,17 +56,22 @@ THOUGHT_LINE = re.compile(r"^\((.+?) thinks?: (.+?)\)?\s*$")
 PAUSES = {".": 6, "!": 6, "?": 6, "…": 6, "》": 6, ";": 3, ":": 3, ",": 2, "▸": 5}   # typewriter beats, in ticks
 HP_ANIM_SECONDS = 1.2
 THEME_CHECK_SECONDS = 2.0     # how often the app looks whether the Omarchy theme changed
-EVENTS = [   # big moments get a banner: (pattern, make(match) -> (title, subtitle, color role), shown before the story)
-    (re.compile(r"^\[TRAVEL\] .+ goes to (.+) \(\d+h"), lambda m: (m.group(1).upper(), "", "BLUE"), True),
-    (re.compile(r"^\[LEVEL UP\] .+ is now level (\d+)"), lambda m: ("LEVEL UP", f"level {m.group(1)}", "GREEN"), False),
-    (re.compile(r"^\[WORLD VOICE\] Evolution complete\. Race: .+ -> (.+)\.$"), lambda m: ("EVOLUTION", m.group(1), "VIOLET"), False),
-    (re.compile(r"^\[WORLD VOICE\] Rank increased to (.+)\.$"), lambda m: ("RANK UP", m.group(1), "VIOLET"), False),
-    (re.compile(r"^\[QUEST\] New quest: '(.+?)'"), lambda m: ("NEW QUEST", m.group(1), "CYAN"), False),
-    (re.compile(r"^\[QUEST COMPLETE\] '(.+?)'"), lambda m: ("QUEST COMPLETE", m.group(1), "CYAN"), False),
-    (re.compile(r"^\[RESULT\] (.+) is DEFEATED\.$"), lambda m: ("VICTORY", f"{m.group(1)} is defeated", "YELLOW"), False),
-    (re.compile(r"^\[RESULT\] .+ has FALLEN\.$"), lambda m: ("YOU HAVE FALLEN", "/undo rewinds the last turn", "RED"), False),
-    (re.compile(r"^\[PARTY\] (.+) joins you"), lambda m: ("NEW COMPANION", m.group(1), "GREEN"), False),
+EVENTS = [   # big moments get a banner: (pattern, make(match) -> (title, subtitle, color role), shown before the story,
+             # the art.EVENTS picture above it or None)
+    (re.compile(r"^\[TRAVEL\] .+ goes to (.+) \(\d+h"), lambda m: (m.group(1).upper(), "", "BLUE"), True, None),
+    (re.compile(r"^\[LEVEL UP\] .+ is now level (\d+)"), lambda m: ("LEVEL UP", f"level {m.group(1)}", "GREEN"), False, "level"),
+    (re.compile(r"^\[WORLD VOICE\] Evolution complete\. Race: (.+) -> (.+)\.$"),
+     lambda m: ("EVOLUTION", f"{m.group(1)}  ──►  {m.group(2)}", "VIOLET"), False, "evolution"),
+    (re.compile(r"^\[WORLD VOICE\] Name acquired: (.+)\.$"), lambda m: ("NAMED", m.group(1), "VIOLET"), False, "named"),
+    (re.compile(r"^\[WORLD VOICE\] Rank increased to (.+)\.$"), lambda m: ("RANK UP", m.group(1), "VIOLET"), False, None),
+    (re.compile(r"^\[QUEST\] New quest: '(.+?)'"), lambda m: ("NEW QUEST", m.group(1), "CYAN"), False, "quest"),
+    (re.compile(r"^\[QUEST COMPLETE\] '(.+?)'"), lambda m: ("QUEST COMPLETE", m.group(1), "CYAN"), False, "done"),
+    (re.compile(r"^\[(?:ATTACK|COUNTER|THREAT)\] .+ -> CRITICAL HIT"), lambda m: ("CRITICAL HIT", "", "YELLOW"), False, "critical"),
+    (re.compile(r"^\[RESULT\] (.+) is DEFEATED\.$"), lambda m: ("VICTORY", f"{m.group(1)} is defeated", "YELLOW"), False, "victory"),
+    (re.compile(r"^\[RESULT\] .+ has FALLEN\.$"), lambda m: ("YOU HAVE FALLEN", "/undo rewinds the last turn", "RED"), False, "fallen"),
+    (re.compile(r"^\[PARTY\] (.+) joins you"), lambda m: ("NEW COMPANION", m.group(1), "GREEN"), False, None),
 ]
+SHAKE = re.compile(r"-> CRITICAL HIT|has FALLEN|NATURAL 1, CRITICAL FAILURE")     # the screen shakes for these
 FLAVOR = {
     "Loading the model": "Waking the model", "Reading your action": "Interpreting your intent",
     "Building the scene": "Weaving the scene", "Narrating": "Narrating", "Checking the narration": "Checking continuity",
@@ -116,14 +121,28 @@ def type_step(text, shown, step):
 
 
 def event_banners(lines):
-    """The banners a turn earns, as (title, subtitle, color role, before_story)."""
+    """The banners a turn earns, as (title, subtitle, color role, before_story, art key)."""
     out = []
     for line in lines:
-        for rx, make, before in EVENTS:
+        for rx, make, before, pic in EVENTS:
             m = rx.match(line)
             if m:
-                out.append((*make(m), before))
+                out.append((*make(m), before, pic))
     return out[:3]
+
+
+def art_text(rows, color, sparkles="", frame=None, fade=0.0):
+    """A block of ASCII art in one color (fading toward VIOLET line by line), every row padded to the same width so
+    it stays straight when centered. While `frame` counts, `sparkles` twinkle in the blank spots."""
+    width = max((len(r) for r in rows), default=0)
+    rng = random.Random(frame) if frame is not None and sparkles else None
+    t = Text(justify="center")
+    for i, row in enumerate(rows):
+        row = row.ljust(width)
+        if rng:
+            row = "".join(rng.choice(sparkles) if ch == " " and rng.random() < 0.04 else ch for ch in row)
+        t.append(row + ("\n" if i < len(rows) - 1 else ""), style=f"bold {blend(color, VIOLET, fade * i / max(1, len(rows) - 1))}")
+    return t
 
 
 def themed(make, **kw):
@@ -161,9 +180,15 @@ def menu_option(line):
     return key, label.strip(), desc.strip()
 
 
-def banner_text(title, subtitle, color, glow_at=None):
-    """A centered banner; glow_at sweeps a bright highlight across the title (the shimmer)."""
-    t = glow(f"✦   {title}   ✦", color, glow_at, t=Text(justify="center"))
+def banner_text(title, subtitle, color, glow_at=None, pic=None, frame=None):
+    """A centered banner, with its picture (art.EVENTS) above it; glow_at sweeps a bright highlight across the
+    title (the shimmer) and `frame` makes the picture's sparkles twinkle."""
+    t = Text(justify="center")
+    if pic:
+        rows, sparkles = art.lines(art.EVENTS[pic][0]), art.EVENTS[pic][1]
+        t.append_text(art_text(rows, color, sparkles, frame, fade=0.5))
+        t.append("\n")
+    t = glow(f"✦   {title}   ✦", color, glow_at, t=t)
     if subtitle:
         t.append("\n" + subtitle, style=DIM)
     return t
@@ -287,6 +312,7 @@ class SGMApp(App):
     .rule { height: 1; width: 100%; margin-top: 1; overflow: hidden; }
     .banner { height: auto; width: 100%; }
     .event { height: auto; width: 100%; margin-top: 1; text-align: center; }
+    .spacer { height: 0; }
     .boot { height: auto; width: 100%; margin-bottom: 1; border: round $sgm-line; border-title-color: $sgm-accent;
             border-title-style: bold; padding: 0 1; }
     #suggest { display: none; height: auto; max-height: 10; padding: 0 2; background: $sgm-panel; }
@@ -342,6 +368,7 @@ class SGMApp(App):
         self._msg_started = False
         self._new_para = True
         self._status = None                # (state, meta) of the last status bar, redrawn while the HP bar moves
+        self._art_place = None             # the place whose picture was shown last
         self._hp_shown, self._hp_anim = None, None
         self._opts = []                    # menu lines printed since the last prompt ("0) Goblin")
         self._last_sys = ""                # the last plain line shown: a menu's title
@@ -659,28 +686,44 @@ class SGMApp(App):
                 body.update(self._engine_text(lines, scramble=True))     # the dice are still rolling
             self._enqueue(row, after=after)
         banners = event_banners(lines)
+        state = self._status[0] if self._status else None
+        if state and state.get("scene") and state["location"] != self._art_place:
+            self._art_place = state["location"]          # somewhere new (or the first look): its picture first
+            kind, role, rows = art.place_art(state["location"], state["scene"])
+            self._enqueue(themed(lambda: art_text(rows, globals()[role], fade=0.35), classes="event place-art"))
+            if not any(b[3] for b in banners):
+                banners.insert(0, (state["location"].upper(), "", "BLUE", True, None))
         for b in banners:
             if b[3]:
-                self._banner(*b[:3])         # a new place: its name before the story describes it
+                self._banner(b[0], b[1], b[2], b[4])     # a new place: its name before the story describes it
         if was_turn or self._turn_buf:
             self._flush_story()
         for b in banners:
             if not b[3]:
-                self._banner(*b[:3])
+                self._banner(b[0], b[1], b[2], b[4])
+        if self.typewriter and any(SHAKE.search(l) for l in lines):
+            self._enqueue(Static("", classes="spacer"), after=self._shake)
 
-    def _banner(self, title, subtitle, role):
+    def _shake(self):
+        """The story jolts sideways for a moment: a critical hit, a critical failure, a fall."""
+        log, steps = self._log(), iter([2, -2, 1, -1, 1, 0])
+        self.set_interval(0.05, lambda: setattr(log.styles, "offset", (next(steps, 0), 0)), repeat=6)
+
+    def _banner(self, title, subtitle, role, pic=None):
         color = lambda: globals()[role]          # the role's color now, so an old banner follows a new theme
-        widget = themed(lambda: banner_text(title, subtitle, color()), classes="event")
+        widget = themed(lambda: banner_text(title, subtitle, color(), pic=pic), classes="event")
         width = len(title) + 8
+        frames = width + 8 + (30 if pic and art.EVENTS[pic][1] else 0)    # sparkles twinkle a little longer
 
         def shimmer():
             frame = {"n": 0}
 
             def step():
                 frame["n"] += 1
-                done = frame["n"] >= width + 8
-                widget.update(banner_text(title, subtitle, color(), None if done else frame["n"] - 4))
-            self.set_interval(0.04, step, repeat=width + 8)
+                done = frame["n"] >= frames
+                at = frame["n"] - 4 if frame["n"] < width + 8 else None
+                widget.update(banner_text(title, subtitle, color(), at, pic, None if done else frame["n"]))
+            self.set_interval(0.04, step, repeat=frames)
         self._enqueue(widget, after=shimmer if self.typewriter else None)
 
     def show_thought(self, text):

@@ -57,6 +57,12 @@ numbers below are the new plan's numbers.
 - Scenes are still rebuilt from scratch on every arrival (Phase 5).
 - resolve() is one 430-line function (actions.py). Split it by action when a phase has to touch it.
 
+## The RPG update (0.14.0, asked by the owner on 2026-11-17): done
+Raphael answers what is asked and suggests, /hint, the nameless start and naming, a starting quest for every
+starting place, Baldur's Gate 3 style abilities, skills, slots, weight and rarity, the character sheet, ASCII
+art and effects. Left: the plain terminal (sgm --plain) shows the sheet's portrait but no place or event art;
+saving throws are on the sheet but nothing rolls them yet (Phase 6 effects will).
+
 ## Found in the RPG update (0.14.0)
 - The narrator sometimes describes the moment before the result instead of the result: a direwolf killed in
   one hit was narrated as charging, "this will be a fight for survival" (scenario 13, real model).

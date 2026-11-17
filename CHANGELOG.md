@@ -43,6 +43,16 @@ The RPG update, part 3: Baldur's Gate 3 style character and inventory
   every slot, special skills, party, and each evolution with what is still missing. /inventory shows every slot
   and the backpack with rarity, weight and what each item does.
 
+The RPG update, part 4: ASCII art and effects
+- Every new place you reach shows a small ASCII picture before its name: forest, cave, city, castle, village,
+  temple, dungeon, mountain, ice, desert, sea, heaven or the demon realm, picked from the place's name and
+  features (sgm/art.py, all original art, no model time).
+- Big moments get their own art above the banner: evolution (with twinkling sparkles), being named, level up,
+  a new quest (a scroll), a finished quest, victory, a critical hit, and falling (a gravestone).
+- The story jolts sideways for a moment on a critical hit, a critical failure, or a fall.
+- The character sheet and inventory are framed panels, with your race's portrait on the sheet.
+- "what can I do" is never read as a dice check (it shows what you can do).
+
 - Fixed: NPC thoughts that talk about the thinker in the third person are dropped; "you are a level 1
   Goblin" in the story counts as copied notes.
 

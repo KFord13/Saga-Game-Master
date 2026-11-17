@@ -30,6 +30,9 @@ Your character works like Baldur's Gate 3: six abilities (quick build or point-b
 you may be trained in (the game picks the skill from your words), eight equipment slots, item rarity and
 weight. /stats is the full character sheet, /inventory shows every slot and the backpack.
 
+The app draws ASCII art: a picture of each new place, your race's portrait on the character sheet, and art
+for the big moments (evolution, a name, a level, a quest, victory, a critical hit, a fall).
+
 Every starting place opens with its own small job, so you always know where to begin. Stuck? /hint lists what you could do next, with the exact words to type (no time passes). With an advisor
 skill like Raphael, ask it anything ("Raphael, where am I?", "what should I do?", "how do I evolve?", "who is
 Benimaru?"); it also speaks up by itself with the next step of a quest, an evolution you can take, or someone who

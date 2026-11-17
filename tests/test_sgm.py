@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 import httpx  # noqa: E402
 
-from sgm import audit, cards as cardmod, chargen, config, db, debuglog, dice, engine, llm, main, scene, tracker, ui, wiki, world  # noqa: E402
+from sgm import art, audit, cards as cardmod, chargen, config, db, debuglog, dice, engine, llm, main, scene, tracker, ui, wiki, world  # noqa: E402
 
 CAVE = {"summary": "A damp cave with a low ceiling and a trickle of water.",
         "features": ["stone walls", "a shallow pool"],
@@ -1069,6 +1069,9 @@ class StrictGameTests(unittest.TestCase):
         self.assertIn("You are at Wild.", self.answer())
         self.turn(A("talk"), "what should i do")
         self.assertTrue(self.answer().startswith("《Suggestion."))
+        self.give(techniques=[])
+        self.turn(A("check", stat="wis"), "what can i do")                    # no advisor: never a dice check
+        self.assertEqual(debuglog.last()["action"]["kind"], "unclear")
 
     def test_evolution_progress_says_what_is_missing_and_how_far_along_you_are(self):
         self.evo_world(min_power=150000, requires_souls=50)
@@ -1670,8 +1673,10 @@ class RPGRulesTests(unittest.TestCase):
         st = save.state()
         st["player"].update(proficient=["Stealth"], saves=["dex", "int"], looks="a pale blue slime")
         text = "\n".join(main.sheet_lines(st, save.meta()))
-        for part in ("[ CHARACTER ]", "Proficiency +2", "Looks: a pale blue slime", "── Abilities", "◆", "── Skills (● trained)",
-                     "● Stealth", "○ Athletics", "── Equipment", "Head    -", "── Evolution"):
+        for row in art.race_art(st["player"]["race"]):                                 # the race's portrait, top left
+            self.assertIn("│ " + row.rstrip(), text)
+        for part in ("┌──[ CHARACTER ]", "Proficiency +2", "│ Looks: a pale blue slime", "├── Abilities", "◆", "├── Skills (● trained)",
+                     "● Stealth", "○ Athletics", "├── Equipment", "Head    -", "├── Evolution", "└───"):
             self.assertIn(part, text)
         del st["player"]["proficient"]
         self.assertIn("trained in all: a character from before 0.14", "\n".join(main.sheet_lines(st, save.meta())))

@@ -149,7 +149,7 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
                  "[RESULT] a wolf is DEFEATED.", "[LEVEL UP] Vine is now level 2 (+5 max HP).",
                  "[WORLD VOICE] Rank increased to D."]
         got = tui.event_banners(lines)
-        self.assertEqual(got[0], ("KINGDOM OF BLUMUND", "", "BLUE", True))             # shown before the story, in the BLUE role
+        self.assertEqual(got[0], ("KINGDOM OF BLUMUND", "", "BLUE", True, None))       # shown before the story, in the BLUE role
         self.assertEqual([g[0] for g in got[1:]], ["VICTORY", "LEVEL UP"])              # at most three
         self.assertEqual(tui.event_banners(["[LOOK] The character takes in their surroundings."]), [])
         plain = tui.banner_text("LEVEL UP", "level 2", tui.GREEN)
@@ -261,6 +261,45 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
             texts = " ".join(str(getattr(w, "visual", "")) for w in app.query(".body"))
             self.assertIn("The wolf circles.", "\n".join(app.transcript))
             self.assertNotIn("rolling...", str(app._engine_text(["[ATTACK] d20(3) +2 = 5 -> MISS"])))
+            await pilot.press("ctrl+q")
+
+    def test_big_moments_have_their_pictures(self):
+        got = tui.event_banners(["[WORLD VOICE] Name acquired: Kirin.", "[WORLD VOICE] Evolution complete. Race: Goblin -> Hobgoblin.",
+                                 "[ATTACK] Vine attacks a wolf (95% to hit): d20(20) -> CRITICAL HIT | damage 9"])
+        self.assertEqual([(g[0], g[1], g[4]) for g in got], [("NAMED", "Kirin", "named"),
+                                                           ("EVOLUTION", "Goblin  ──►  Hobgoblin", "evolution"),
+                                                           ("CRITICAL HIT", "", "critical")])
+        still = tui.banner_text("EVOLUTION", "Goblin  ──►  Hobgoblin", tui.VIOLET, pic="evolution")
+        self.assertIn("E V O L U T I O N", still.plain)
+        rows = [r for r in still.plain.split("\n") if r.strip()][:4]
+        self.assertEqual(len({len(r) for r in rows}), 1)                                 # padded: it stays straight when centered
+        twinkle = tui.banner_text("EVOLUTION", "x", tui.VIOLET, pic="evolution", frame=3)
+        self.assertNotEqual(still.plain, twinkle.plain)                                  # the sparkles move
+        self.assertTrue(tui.SHAKE.search("[RESULT] Vine has FALLEN."))
+
+    async def test_a_new_place_shows_its_picture_once(self):
+        def runner():
+            state = {"player": {"name": "Vine", "race": "Human", "level": 1, "hp": 10, "max_hp": 13, "tier": 0,
+                                "power": 0, "inventory": []}, "location": "The Great Jura Forest", "clock": 0,
+                     "scene": {"summary": "Tall trees.", "features": []}}
+            for _ in range(2):                                        # two turns in the same place
+                ui.status_bar(state, {"power": {}})
+                print("You look around.")
+                ui.engine_block(["[LOOK] The character takes in their surroundings."])
+            input("> ")
+
+        app = tui.SGMApp(runner)
+        app.typewriter = False
+        async with app.run_test(size=(80, 40)) as pilot:
+            for _ in range(200):
+                if app.waiting and not app._queue:
+                    break
+                await pilot.pause(0.05)
+            pics = list(app.query(".place-art"))
+            self.assertEqual(len(pics), 1)
+            self.assertIn("/\\", str(pics[0].visual))                                  # the forest's trees
+            titles = [str(w.visual) for w in app.query(".event")]
+            self.assertTrue(any("THE GREAT JURA FOREST" in t for t in titles))
             await pilot.press("ctrl+q")
 
     async def test_loading_line_shows_live_token_count(self):

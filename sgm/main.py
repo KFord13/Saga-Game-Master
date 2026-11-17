@@ -4,7 +4,7 @@ import sys
 import time
 from collections import Counter
 
-from . import chargen, config, db, debuglog, dice, engine, llm, scene, tracker, ui, wiki, world
+from . import art, chargen, config, db, debuglog, dice, engine, llm, scene, tracker, ui, wiki, world
 
 # One list of commands, used for /help and for the app's autocomplete.
 COMMANDS = [
@@ -121,7 +121,16 @@ def settings_command(arg, out=print):
 
 
 def rule(title, width=62):
-    return f"── {title} " + "─" * max(3, width - len(title) - 4)
+    return f"├── {title} " + "─" * max(3, width - len(title) - 5)
+
+
+def framed(title, rows):
+    """A panel with a frame down its left side: the app trims the spaces a line starts with, the frame keeps every
+    column (and the portrait) where it belongs."""
+    out = [f"┌──[ {title} ]" + "─" * (55 - len(title))]
+    for r in rows:                                   # rows start with one space; the frame takes its place
+        out.append(r if r.startswith("├") else "│" if not r else "│ " + (r[1:] if r.startswith(" ") else r))
+    return out + ["└" + "─" * 61]
 
 
 def sheet_lines(state, meta):
@@ -132,10 +141,10 @@ def sheet_lines(state, meta):
     o = p.get("origin", {})
     cls = o.get("class") if o.get("class") and o["class"].lower() != "none" else None
     named = p.get("named")
-    out = ["═" * 24 + "[ CHARACTER ]" + "═" * 25,
-           " " + " · ".join(x for x in (p["name"], ui.kind_text(p), cls, p.get("style")) if x),
-           f" Level {p['level']} · XP {p['xp']}/{100 * p['level']} · Proficiency +{prof}",
-           f" {ui.power_text(meta, p)} · Souls {p.get('souls', 0):,} · Feats {p.get('feats', 0)}"]
+    who = [" ".join(x for x in (p["name"],) if x), ui.kind_text(p) + (f" · {cls}" if cls else ""),
+           f"Level {p['level']} · XP {p['xp']}/{100 * p['level']}", f"Proficiency +{prof}" + (f" · {p['style']}" if p.get("style") else ""),
+           f"{ui.power_text(meta, p)}", f"Souls {p.get('souls', 0):,} · Feats {p.get('feats', 0)}"]
+    out = [" " + x for x in art.beside(art.race_art(p["race"]), who)]
     if named:
         out.append(f" Named by {named['by']}" + (" (bound to them as their subordinate)" if named["kind"] == "master" else " (as an equal)"))
     elif p.get("nameless"):
@@ -168,17 +177,16 @@ def sheet_lines(state, meta):
         out += ["", rule("Party and subordinates")]
         out += [f" Traveling with: {', '.join(c['name'] for c in party)}"] if party else []
         out += [f" Subordinates: " + ", ".join(f"{x['name']} ({x.get('race') or '?'}, at {x['home']})" for x in subs)] if subs else []
-    evos = engine.open_evolutions(state, meta)
     out += ["", rule("Evolution")]
-    out += [(" ✓ ready: " + e["to"] + " (type: evolve)") if engine.qualifies(state, e) else " · " + engine.needs_text(e, meta, state)
-            for e in evos] or [f" No evolution is known for a {p['race']} yet."]
-    return out
+    out += [(" ✓ " if line.startswith("you can") else " · ") + line[0].upper() + line[1:]
+            for line in engine.evolution_report(state, meta)]          # one line per goal, its routes joined by "or"
+    return framed("CHARACTER", out)
 
 
 def inventory_lines(p, meta):
     """What you carry: every slot, then the backpack with weight and rarity (weight never slows you: D11)."""
     total = sum(world.weight_of(meta, i) for i in p["inventory"])
-    out = ["═" * 24 + "[ INVENTORY ]" + "═" * 25, f" {p.get('coins', 0)} coins · {total:g} kg carried", "", rule("Equipped")]
+    out = [f" {p.get('coins', 0)} coins · {total:g} kg carried", "", rule("Equipped")]
     worn = set()
     for slot, key in world.SLOTS.items():
         g = engine.gear(p, meta, slot)
@@ -194,10 +202,10 @@ def inventory_lines(p, meta):
                 else f"heals {st['heal']} HP" if st.get("heal") else "")
         out.append(f" {('%dx ' % i['qty']) if i['qty'] > 1 else ''}{i['name']}" + (" (equipped)" if i["name"] in worn else "")
                    + f"  ·  {st.get('rarity', 'common')}  ·  {world.weight_of(meta, i):g} kg" + (f"  ·  {what}" if what else "")
-                   + (f"\n     {i['desc']}" if i.get("desc") else ""))
+                   + (f"  ·  {i['desc']}" if i.get("desc") else ""))
     if not p["inventory"]:
         out.append(" (empty)")
-    return out
+    return framed("INVENTORY", out)
 
 
 def show_stats(state, meta):
