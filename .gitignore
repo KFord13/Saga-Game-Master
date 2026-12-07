@@ -7,3 +7,5 @@ worlds/*/world.json.bak-*
 /Anime World_*.json
 graphify-out/
 playtests/reports/*.jsonl
+.claude/
+.serena/
