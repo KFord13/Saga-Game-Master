@@ -33,8 +33,6 @@ numbers below are the new plan's numbers.
 ## Found in Phase 5
 - Threats strike only places on the map. A part of a town (a guild hall in Tempest) gets nothing, and threats
   never strike while you are there: your own encounter dice cover the days you spend at a place.
-- Tensura's old event table still has "was attacked by monsters", an attack with no cause, next to the real
-  threats. The owner decides whether to keep it (DECISIONS.md).
 - A place's mood is checked against the day you set out, so after a long trip it can show a few days longer
   than its week.
 - Off the world map, travel still takes the old fixed 4 hours: Golden City El Dorado (another continent),

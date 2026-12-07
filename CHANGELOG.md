@@ -33,11 +33,12 @@ Phase 5, part 3: threats, factions and a world clock that keeps its history
   you were away. This applies to the old event table too (fires, festivals), in every world.
 - Arriving somewhere for the first time shows what threats did there before you came. Every event goes into
   the save's dated chronicle (news and /news read it in a later part).
+- Tensura's old event table loses "was attacked by monsters" (an attack with no cause): the threats cover it.
 - New games get their own world seed; older saves take one from their first snapshot, so they never change.
 - New tests: a strong threat overruns a weak place, a weak one is driven off, defense from the map or the
   faction, the same history late or on time, /retry keeps the history, older saves get a seed, and every
   place a threat or faction names is on the map. The golden record changed in one line (scenario 08's
-  festival is now a sickness scare, rolled on the new dice).
+  event at Blumund is rolled on the new dice).
 
 ## 0.14.0
 The RPG update, part 1: Raphael, hints, and starting without a name

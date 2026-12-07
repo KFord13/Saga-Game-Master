@@ -300,15 +300,6 @@
     "max_per_absence": 2,
     "table": [
       {
-        "text": "was attacked by monsters",
-        "scars": [
-          "scorched walls",
-          "broken market stalls"
-        ],
-        "mood": "fearful and grieving",
-        "npc_leave_chance": 0.3
-      },
-      {
         "text": "had a fire that swept through several streets",
         "scars": [
           "burned-out buildings"

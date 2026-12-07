@@ -16,3 +16,4 @@ graphify-out/
 *.jsonl
 .env
 .env.*
+HANDOFF.md

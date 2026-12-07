@@ -130,5 +130,5 @@ d20 plus 5 for each power tier (x3 EP) the threat has over the defense: under 11
 
 Least sure: the canon threats' targets and power (no card gives a raiding force's EP), and whether the Eastern
 Empire should still have Velgrynd at home in latest canon. Deaths per attack: driven off 0 to 2, hit hard 3 to
-20, overrun 30 to 300. Open: Tensura's old event table still has "was attacked by monsters" (an attack with no
-cause) next to the real threats. Keep it, or remove it?
+20, overrun 30 to 300. The owner removed "was attacked by monsters" (an attack with no cause) from Tensura's old event
+table on 2026-12-07: the threats replace it.
