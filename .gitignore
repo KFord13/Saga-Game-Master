@@ -6,6 +6,13 @@ worlds/*/cards.backup-*.json
 worlds/*/world.json.bak-*
 /Anime World_*.json
 graphify-out/
-playtests/reports/*.jsonl
 .claude/
 .serena/
+# Saves, debug logs and secrets (normally written outside the repo)
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.jsonl
+.env
+.env.*
