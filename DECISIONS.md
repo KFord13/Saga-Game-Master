@@ -56,3 +56,40 @@ Needs owner review: the 18 starting jobs in world.json `start_quests` (lore plac
 - With "latest canon" as the story point, no canon event lies after the cutoff, so Phase 5's optional
   canon timeline has nothing to seed for Tensura. Confirm with the owner in Phase 5.
 - Geography, threats and factions for Tensura (Phase 5) will be marked "needs owner review" here.
+
+## Needs owner review: the world map (Phase 5, 2026-12-07)
+The owner chose realistic travel on foot (hours inside a region, days between nearby countries, weeks across
+the continent). Claude placed the places from what their story cards say (world.json `geography`); the
+placement and the hours are the owner's call. Each route goes both ways; a longer trip follows the shortest
+route.
+
+| Region | Places |
+|---|---|
+| Jura Forest | Capital City Tempest, The Labyrinth, The Great Jura Forest |
+| Western Nations | Kingdom of Blumund, Kingdom of Farmenas, Kingdom of Ingrassia |
+| Holy Empire | Holy Empire of Rubiros |
+| Dwargon | The Armed Nation of Dwargon |
+| Eastern Empire | The Eastern Empire |
+| Eastern Lands | Sorcerer’s Dynasty Sarion |
+| Demon Lord Lands | Beast Kingdom Eurazania, The City of the Forgotten Dragon |
+
+| Route | Hours |
+|---|---|
+| Tempest to The Labyrinth | 1 |
+| Tempest to The Great Jura Forest | 3 |
+| Tempest to Blumund | 48 (2 days) |
+| Tempest to Dwargon | 72 (3 days) |
+| Blumund to Farmenas | 48 |
+| Farmenas to Dwargon | 96 |
+| Farmenas to Ingrassia | 120 |
+| Ingrassia to the Holy Empire | 168 |
+| Dwargon to the Eastern Empire | 240 (across the Canaat Mountains) |
+| The Eastern Empire to Sarion | 192 |
+| The Great Jura Forest to Eurazania | 120 |
+| The Great Jura Forest to Sarion | 168 |
+| Eurazania to the City of the Forgotten Dragon | 120 |
+
+Least sure: where Sarion and the City of the Forgotten Dragon lie (their cards say nothing about it).
+Not on the map, so travel there still takes 4 hours: Golden City El Dorado (another continent), The Frost
+Palace (the Ice Continent), The Star Palace (another world), Demon Capital (no known place), Wild and
+"You don't know..". Open question: should these be reachable only by special means (a ship, a gate, a skill)?

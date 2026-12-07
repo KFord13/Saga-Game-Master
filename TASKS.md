@@ -17,7 +17,8 @@ numbers below are the new plan's numbers.
       copied sentences, copied notes, unrolled arrivals, the prompt guard. Left: see "Found in Phase 3".
 - [x] Phase 4: models measured (0.13.0, 2026-11-17): Wayfarer-12B stays; see playtests/reports/2026-11-17-models.md.
       Left: the owner decides whether to keep the two downloaded models (12.2 GB).
-- [ ] Phase 5: the living world. Done: resolve() split by action (0.15.0 part 1).
+- [ ] Phase 5: the living world. Done: resolve() split by action (0.15.0 part 1), the world map and real
+      travel times (part 2). Next: threats and factions as data, then the seeded world clock.
 - [ ] Phase 6: skills that cost something, signature skills, effects and injuries
 - [ ] Phase 7: AI Dungeon parity and world-building tools. Done in 0.11.0: Do/Say modes, Author's Note,
       Plot Essentials, /notes, /export. Left: the story card editor in the app (browse, search, edit,
@@ -26,6 +27,11 @@ numbers below are the new plan's numbers.
 - [ ] Phase 9: accuracy pass on the Tensura cards
 - [ ] Phase 10 (optional, ask first): smarter card recall
 - [ ] Phase 11 (only when the owner says go): Dragon Ball Super world pack
+
+## Found in Phase 5
+- Off the world map, travel still takes the old fixed 4 hours: Golden City El Dorado (another continent),
+  The Frost Palace (the Ice Continent), The Star Palace (another world), Demon Capital (no known place),
+  Wild and "You don't know..". The owner decides whether and how they join the map (DECISIONS.md).
 
 ## Found by the Phase 1 baseline (playtests/reports/2026-11-15-wayfarer-12b-gguf-q3-k-m-12288.md)
 - Prompts are NOT being cut: the largest, on a turn built to match as many cards as possible, was 8,561 of

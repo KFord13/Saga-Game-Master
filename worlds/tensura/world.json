@@ -334,6 +334,79 @@
       }
     ]
   },
+  "geography": {
+    "places": {
+      "Capital City Tempest": {
+        "region": "Jura Forest",
+        "neighbors": {
+          "The Great Jura Forest": 3,
+          "The Labyrinth": 1,
+          "Kingdom of Blumund": 48,
+          "The Armed Nation of Dwargon": 72
+        }
+      },
+      "The Labyrinth": {
+        "region": "Jura Forest",
+        "neighbors": {}
+      },
+      "The Great Jura Forest": {
+        "region": "Jura Forest",
+        "neighbors": {
+          "Beast Kingdom Eurazania": 120,
+          "Sorcerer’s Dynasty Sarion": 168
+        }
+      },
+      "Kingdom of Blumund": {
+        "region": "Western Nations",
+        "neighbors": {
+          "Kingdom of Farmenas": 48
+        }
+      },
+      "Kingdom of Farmenas": {
+        "region": "Western Nations",
+        "neighbors": {
+          "The Armed Nation of Dwargon": 96,
+          "Kingdom of Ingrassia": 120
+        }
+      },
+      "Kingdom of Ingrassia": {
+        "region": "Western Nations",
+        "neighbors": {
+          "Holy Empire of Rubiros": 168
+        }
+      },
+      "Holy Empire of Rubiros": {
+        "region": "Holy Empire",
+        "neighbors": {}
+      },
+      "The Armed Nation of Dwargon": {
+        "region": "Dwargon",
+        "neighbors": {
+          "The Eastern Empire": 240
+        }
+      },
+      "The Eastern Empire": {
+        "region": "Eastern Empire",
+        "neighbors": {
+          "Sorcerer’s Dynasty Sarion": 192
+        }
+      },
+      "Sorcerer’s Dynasty Sarion": {
+        "region": "Eastern Lands",
+        "neighbors": {}
+      },
+      "Beast Kingdom Eurazania": {
+        "region": "Demon Lord Lands",
+        "neighbors": {
+          "The City of the Forgotten Dragon": 120
+        }
+      },
+      "The City of the Forgotten Dragon": {
+        "region": "Demon Lord Lands",
+        "neighbors": {}
+      }
+    }
+  },
   "shop_hubs": [
     "market",
     "marketplace",

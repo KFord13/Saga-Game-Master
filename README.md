@@ -56,6 +56,9 @@ those on purpose.
 - Fights are dice against armor, and every roll shows your chance first. You can attack, `defend`
   (harder to hit for a moment), drink a potion, `equip` better gear, or run (an Agility roll; fail and
   you take a hit). Stronger foes are much stronger: each power tier is +5 to hit and x3 damage.
+- Travel takes real time on the world map (world.json `geography`): a few hours inside a region, days to a
+  neighboring country, weeks across the continent, on foot. A part of a town (a guild hall, a market) is as
+  far from other places as its town. Places off the map still take 4 hours.
 - While you are away, the world rolls its own events (attacks, fires, festivals). Coming back,
   you see the damage, the mood, and who left.
 - Busy places (a city, a market, a guild, a village) have background life the engine wrote down, such as

@@ -8,6 +8,17 @@ Phase 5 (the living world), part 1: resolve() split by action
   engine's golden record (tests/golden_engine.json) is unchanged.
 - New tests: dropping an item (the one action that had none), and every kind of action has a handler.
 
+Phase 5, part 2: the world map and real travel times
+- Travel takes real time, on foot: Tempest to the Jura Forest 3 hours, to Blumund 2 days, to Dwargon
+  3 days, to the Holy Empire about 16 days. world.json `geography` lists 12 places in 7 regions with the
+  hours between neighbors; a longer trip follows the shortest route. The map needs the owner's review
+  (DECISIONS.md).
+- A part of a town you walk into (a guild hall, a market street) is as far from other places as the town.
+- Long trips read in days: "(2d 3h)". Longer trips also give the world more days to move on while you
+  are away.
+- Places off the map, and worlds without `geography`, travel as before (4 hours, or 30 minutes through an
+  exit). Scenario 08's trip now takes days; the golden record changed only for trips between map places.
+
 ## 0.14.0
 The RPG update, part 1: Raphael, hints, and starting without a name
 - Raphael (and every advisor skill) answers what you actually ask, from the game's own facts: "where am I?"

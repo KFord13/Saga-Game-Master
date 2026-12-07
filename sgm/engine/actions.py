@@ -11,7 +11,7 @@ from .combat import (drop_loot, equip, escape_difficulty, fighter, gear, get_foe
                      party_here, strike)
 from .social import finish_quests, give_name, given_name, make_quest, name_npc
 from .advisors import TOPICS, advisor, advisor_notices, analyze, asks_advisor
-from .world_sim import absence_events, maybe_encounter, new_scene
+from .world_sim import absence_events, map_place, maybe_encounter, new_scene
 
 
 # ---------------------------------------------------------------- reading the player's text
@@ -335,7 +335,10 @@ def do_travel(t):
         exits = ", ".join(e["label"] for e in sc["exits"]) or "none"
         return f"You do not know a way to '{dest}' from here. Exits: {exits}. You can also name a known place."
     new_loc = ex["leads_to"] if ex else card["name"]
-    minutes = 30 if ex else TIME_COST["travel"]
+    here = map_place(meta, state, state["location"])        # world.json `geography`: real travel times
+    there = world.map_name(meta, new_loc) or (here if ex else map_place(meta, state, new_loc))  # an exit off the map stays here
+    hours = world.travel_hours(meta, here, there) if here and there and here != there else None
+    minutes = round(hours * 60) if hours else 30 if ex else TIME_COST["travel"]
     foes = [get_foe(save, state, n, meta) for n in hostile_present(state) if not n.get("fresh")]
     if foes:
         foe = max(foes, key=lambda f: f["power"])
@@ -347,10 +350,13 @@ def do_travel(t):
             kind, minutes = "escape", 2         # not "travel": no new scene, and the hostiles strike below
     if kind == "travel":
         tracker.place(state, state["location"])["last_visit"] = state["clock"]      # you leave now
+        if there and not world.map_name(meta, new_loc):
+            tracker.place(state, new_loc)["within"] = there     # a part of a place on the map
         state["location"] = new_loc
         events = absence_events(rng, state, meta, new_loc, state["clock"] + minutes, R)
         new_scene(save, state, meta, rng, new_loc, events)
-        R.lines.append(f"[TRAVEL] {name} goes to {new_loc} ({minutes // 60}h {minutes % 60:02d}m).")
+        took = f"{minutes // 1440}d {minutes % 1440 // 60}h" if minutes >= 1440 else f"{minutes // 60}h {minutes % 60:02d}m"
+        R.lines.append(f"[TRAVEL] {name} goes to {new_loc} ({took}).")
         R.facts.append(f"{name} traveled to {new_loc}.")
         pl, done = tracker.progress(state, "reach", new_loc)
         finish_quests(state, pl, done, R, meta)

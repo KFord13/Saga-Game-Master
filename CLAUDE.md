@@ -24,7 +24,7 @@ result the engine already decided. It never decides what exists or what happened
 - engine/ (a package; `from sgm import engine` still gives every name): base.py (constants, Result, the
   player's spoken line), prompts.py (what the model is told, the JSON shapes), progression.py (XP, EP,
   evolutions, souls), combat.py (foes, gear, strike, loot, party), social.py (naming, quests), advisors.py,
-  world_sim.py (absence events, new scenes, encounters), actions.py (read_action, resolve), narration.py
+  world_sim.py (absence events, new scenes, encounters, map_place), actions.py (read_action, resolve), narration.py
   (build_prompt, narrate, npc_thought), turn.py (run_turn, take_turn, begin). A file may only import from
   the files before it in that list. tests/golden_engine.json records what the engine decides in every
   playtest scenario; a refactor must leave it untouched (SGM_UPDATE_GOLDEN=1 records it again).
@@ -40,6 +40,11 @@ result the engine already decided. It never decides what exists or what happened
   and saved with it; the narrator gets them as PLAYER SAID. Talk with no target goes to scene["talking_to"],
   else the only person here, else "say it to whom?" (refused), or aloud when nobody is here. The narrator's
   style reference strips everything engine-written (ENGINE_WRITTEN), or it copies it.
+- World map: world.json `geography` (places: region, neighbors with hours on foot; each route written once,
+  read both ways). world.map_name and world.travel_hours (shortest route, None off the map or with no road);
+  world_sim.map_place also knows a part of a town (tracker.place()["within"], set when you walk in through
+  an exit to somewhere off the map). do_travel takes the map's hours when both ends are known and differ,
+  else 30 minutes (exit) or 240 (a place by name), as before. A world without the key travels as before.
 - Per-save texts live in the save's kv table, outside the turns (db.Save.set_kv), so /undo keeps them:
   "note" (Author's Note: in the user message as style, its words NOT known to the audit), "essentials"
   (Plot Essentials: a section before CARDS, known like lore), "notes" (the player's notebook: never in any

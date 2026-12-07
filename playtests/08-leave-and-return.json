@@ -68,8 +68,8 @@
         "kind": "travel",
         "location": "The Great Jura Forest",
         "minutes": [
-          30,
-          240
+          1440,
+          10080
         ]
       }
     },

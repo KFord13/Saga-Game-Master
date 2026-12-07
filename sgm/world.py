@@ -1,4 +1,5 @@
 """World packs: worlds/<id>/world.json (rules) + cards.json (story cards)."""
+import heapq
 import json
 import math
 
@@ -85,3 +86,31 @@ def rank_of(meta, power):
         if power >= floor:
             label = name
     return label
+
+
+def map_name(meta, loc):
+    """loc's name on the world map (world.json `geography`), matched without case, or None."""
+    return next((p for p in (meta.get("geography") or {}).get("places", {}) if p.lower() == (loc or "").lower()), None)
+
+
+def travel_hours(meta, a, b):
+    """Hours on the shortest route between two places on the world map, or None (off the map, or no route).
+    Each route in world.json is written once and goes both ways."""
+    a, b = map_name(meta, a), map_name(meta, b)
+    if not a or not b:
+        return None
+    roads = {}
+    for here, pl in meta["geography"]["places"].items():
+        for there, hours in (pl.get("neighbors") or {}).items():
+            roads.setdefault(here, {})[there] = hours
+            roads.setdefault(there, {})[here] = hours
+    best, todo = {a: 0}, [(0, a)]
+    while todo:
+        d, here = heapq.heappop(todo)
+        if here == b:
+            return d
+        for there, hours in roads.get(here, {}).items():
+            if d + hours < best.get(there, float("inf")):
+                best[there] = d + hours
+                heapq.heappush(todo, (d + hours, there))
+    return None

@@ -96,6 +96,28 @@ class PackTests(unittest.TestCase):
                 self.assertEqual(idx.find(c["name"])["kind"], "location", c["name"])
         self.assertEqual(idx.find("Beast Kingdom Eurazania", kind="faction")["kind"], "faction")
 
+    def test_the_world_map_names_real_places(self):
+        meta, cards = world.load_world("tensura")
+        places = meta["geography"]["places"]
+        locations = {c["name"] for c in cards if c["kind"] == "location"}
+        for name, pl in places.items():
+            self.assertIn(name, locations)                       # a place on the map has its story card
+            self.assertTrue(pl["region"], name)
+            for there, hours in pl["neighbors"].items():
+                self.assertIn(there, places, name)
+                self.assertGreater(hours, 0, name)
+        self.assertEqual(world.travel_hours(meta, "Capital City Tempest", "Kingdom of Blumund"), 48)
+
+    def test_travel_hours_take_the_shortest_route_both_ways(self):
+        meta = {"geography": {"places": {"A": {"neighbors": {"B": 2, "C": 10}}, "B": {"neighbors": {"C": 3}},
+                                         "C": {}, "D": {"neighbors": {}}}}}
+        self.assertEqual(world.travel_hours(meta, "a", "C"), 5)            # through B; names match without case
+        self.assertEqual(world.travel_hours(meta, "C", "A"), 5)            # a route written once goes both ways
+        self.assertEqual(world.travel_hours(meta, "A", "A"), 0)
+        self.assertIsNone(world.travel_hours(meta, "A", "D"))              # on the map, but no road there
+        self.assertIsNone(world.travel_hours(meta, "A", "Narnia"))
+        self.assertIsNone(world.travel_hours({}, "A", "B"))                # a world without a map
+
     def test_tiers(self):
         meta, _ = world.load_world("tensura")
         self.assertEqual(world.tier_of(meta, 500), 0)
@@ -305,6 +327,39 @@ class StrictGameTests(unittest.TestCase):
         self.assertEqual(st["location"], "Deeper tunnel")
         self.assertEqual(st["scene"]["summary"], "A deeper tunnel.")
         self.assertEqual(st["clock"] - before, 30)
+
+    def go_to(self, place):
+        st = self.save.state()
+        st["location"] = place
+        self.save.update_state(st)
+        return st["clock"]
+
+    def test_travel_takes_the_hours_on_the_world_map(self):
+        hours = world.travel_hours(self.save.meta(), "Capital City Tempest", "Holy Empire of Rubiros")
+        self.assertGreater(hours, 7 * 24)                                   # weeks across the continent, on foot
+        clock = self.go_to("Capital City Tempest")
+        self.assertEqual(self.turn(A("travel", destination="Holy Empire of Rubiros")), 1)
+        self.assertEqual(self.save.state()["clock"] - clock, hours * 60)
+        self.assertIn(f"Holy Empire of Rubiros ({hours // 24}d {hours % 24}h).", self.engine_text())
+
+    def test_a_part_of_a_town_is_as_far_from_other_places_as_the_town(self):
+        clock = self.go_to("Capital City Tempest")
+        self.assertEqual(self.turn(A("travel", destination="north")), 1)     # the cave's exit: somewhere off the map
+        st = self.save.state()
+        self.assertEqual(st["clock"] - clock, 30)
+        self.assertEqual(st["places"]["Deeper tunnel"]["within"], "Capital City Tempest")
+        self.assertEqual(self.turn(A("travel", destination="The Armed Nation of Dwargon")), 1)
+        hours = world.travel_hours(self.save.meta(), "Capital City Tempest", "The Armed Nation of Dwargon")
+        self.assertEqual(self.save.state()["clock"] - st["clock"], hours * 60)
+
+    def test_a_world_without_a_map_travels_as_before(self):
+        meta = self.save.meta()
+        meta.pop("geography")
+        self.save.set_meta(meta)
+        clock = self.go_to("Capital City Tempest")
+        self.assertEqual(self.turn(A("travel", destination="Kingdom of Blumund")), 1)
+        self.assertEqual(self.save.state()["clock"] - clock, 240)
+        self.assertIn("Kingdom of Blumund (4h 00m).", self.engine_text())
 
     def test_busy_places_get_background_life_and_empty_places_get_none(self):
         meta = self.save.meta()

@@ -80,3 +80,9 @@ def maybe_encounter(rng, state, meta, minutes, R):
     R.lines.append(f"[ENCOUNTER] {e['name']} arrives" + (" and is hostile." if e["hostile"] else ".")
                    + (f" It looks {verdict(tier - p['tier']).split(';')[0]}." if e["hostile"] else ""))
     R.facts.append(f"{e['name']} arrived at {state['location']}" + (" (hostile)." if e["hostile"] else "."))
+
+
+def map_place(meta, state, loc):
+    """Where loc is on the world map: itself, or the place a part of it lies in (a guild hall in Tempest is in
+    Tempest; recorded when you walk in through an exit). None when nothing is known."""
+    return world.map_name(meta, loc) or state["places"].get(loc, {}).get("within")

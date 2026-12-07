@@ -308,11 +308,11 @@
   [
    "go to The Labyrinth",
    "narrated",
-   240,
+   2940,
    "The Labyrinth",
    14,
    [
-    "[TRAVEL] Vine goes to The Labyrinth (4h 00m).",
+    "[TRAVEL] Vine goes to The Labyrinth (2d 1h).",
     "[QUEST] 'A Small Job': objective done: Travel to The Labyrinth"
    ]
   ],
@@ -356,11 +356,11 @@
   [
    "go to The Labyrinth",
    "narrated",
-   240,
+   2940,
    "The Labyrinth",
    14,
    [
-    "[TRAVEL] Vine goes to The Labyrinth (4h 00m).",
+    "[TRAVEL] Vine goes to The Labyrinth (2d 1h).",
     "[QUEST] 'A Small Job': objective done: Travel to The Labyrinth"
    ]
   ],
@@ -400,11 +400,11 @@
   [
    "go to The Labyrinth",
    "narrated",
-   240,
+   2940,
    "The Labyrinth",
    14,
    [
-    "[TRAVEL] Vine goes to The Labyrinth (4h 00m).",
+    "[TRAVEL] Vine goes to The Labyrinth (2d 1h).",
     "[QUEST] 'A Small Job': objective done: Travel to The Labyrinth"
    ]
   ],
@@ -435,22 +435,22 @@
   [
    "go to The Great Jura Forest",
    "narrated",
-   30,
+   3060,
    "The Great Jura Forest",
    13,
    [
-    "[TRAVEL] Vine goes to The Great Jura Forest (0h 30m)."
+    "[TRAVEL] Vine goes to The Great Jura Forest (2d 3h)."
    ]
   ],
   [
    "go back to Kingdom of Blumund",
    "narrated",
-   240,
+   3060,
    "Kingdom of Blumund",
    13,
    [
-    "[WORLD] While you were away: Kingdom of Blumund held a festival (about 3 days ago).",
-    "[TRAVEL] Vine goes to Kingdom of Blumund (4h 00m)."
+    "[WORLD] While you were away: Kingdom of Blumund held a festival (about 7 days ago).",
+    "[TRAVEL] Vine goes to Kingdom of Blumund (2d 3h)."
    ]
   ],
   [
