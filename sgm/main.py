@@ -1,4 +1,5 @@
 import json
+import random
 import re
 import sys
 import time
@@ -54,7 +55,7 @@ def new_game(slot):
     player, pins, intro = chargen.create_character(meta, cards)
     state = {"story": meta["title"], "player": player, "location": player["origin"]["location"],
              "clock": meta.get("start_hour", 8) * 60, "dead": [], "foes": {}, "game_over": False,
-             "pins": pins}
+             "pins": pins, "world_seed": random.getrandbits(32)}     # this save's own world history
     db.delete_slot(slot)
     save = db.Save(slot)
     save.init_new(state, intro, meta, cards)

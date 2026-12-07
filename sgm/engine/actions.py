@@ -353,7 +353,7 @@ def do_travel(t):
         if there and not world.map_name(meta, new_loc):
             tracker.place(state, new_loc)["within"] = there     # a part of a place on the map
         state["location"] = new_loc
-        events = absence_events(rng, state, meta, new_loc, state["clock"] + minutes, R)
+        events = absence_events(state, meta, new_loc, state["clock"] + minutes, R)
         new_scene(save, state, meta, rng, new_loc, events)
         took = f"{minutes // 1440}d {minutes % 1440 // 60}h" if minutes >= 1440 else f"{minutes // 60}h {minutes % 60:02d}m"
         R.lines.append(f"[TRAVEL] {name} goes to {new_loc} ({took}).")

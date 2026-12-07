@@ -61,6 +61,12 @@ those on purpose.
   far from other places as its town. Places off the map still take 4 hours.
 - While you are away, the world rolls its own events (attacks, fires, festivals). Coming back,
   you see the damage, the mood, and who left.
+- Attacks have causes: threats (monster nests, bandits, armies; world.json `threats`) strike places they can
+  reach, and the dice weigh the threat's power against the place's defense (its own, or its ruling faction's,
+  world.json `factions`), +5 a tier like any fight. A strong city drives raiders off; a weak town can be
+  overrun, with its dead counted and survivors in the streets instead of vendors.
+- The world's dice belong to the save, not to your turn: /retry never changes what happened while you were
+  away, and every event is written in the save's dated chronicle.
 - Busy places (a city, a market, a guild, a village) have background life the engine wrote down, such as
   "townsfolk going about their day" (world.json `ambient`). It is scenery: these people never talk to you or
   act, and the game says so if you try. Empty places (a cave, a dungeon floor) have none.

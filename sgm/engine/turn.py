@@ -2,6 +2,7 @@
 
 import random
 import time
+import zlib
 
 import httpx
 
@@ -75,6 +76,7 @@ def take_turn(save, text, rng=None):
     """One turn. `rng` is the dice: a seeded one makes the turn repeatable (the playtests pass one)."""
     state = tracker.ensure_state(save.state())
     meta = save.meta()
+    state.setdefault("world_seed", zlib.crc32((save.get_kv("state0") or "").encode()))   # an older save: from its start
     if state["game_over"]:
         print("Your character has fallen. Use /undo to rewind.")
         return False

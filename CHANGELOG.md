@@ -19,6 +19,26 @@ Phase 5, part 2: the world map and real travel times
 - Places off the map, and worlds without `geography`, travel as before (4 hours, or 30 minutes through an
   exit). Scenario 08's trip now takes days; the golden record changed only for trips between map places.
 
+Phase 5, part 3: threats, factions and a world clock that keeps its history
+- Threats strike places on the map by the dice: world.json `threats` (a name, power in EP, a home region, the
+  places it can reach, a chance per day). The attack roll is d20 plus 5 for every power tier the threat has
+  over the place's defense, like any fight: under 11 it is driven off, under 20 the place is hit hard, else
+  overrun. What follows is world data (`attack_outcomes`): scars, a death count, the mood, people leaving,
+  and new background life ("people clearing rubble" instead of vendors) for a week.
+- A place's defense is its own (on the map) or its ruling faction's (world.json `factions`). Tensura has 10
+  factions and 6 threats (four generic, two canon: Zelanus's Insectar raiders and a Heaven's Army vanguard),
+  each about once a season. All of it needs the owner's review (DECISIONS.md).
+- The world's dice no longer come from your turn: every place and day has its own, seeded by the save. Working
+  out a month late gives the same history as day by day, and /retry can no longer change what happened while
+  you were away. This applies to the old event table too (fires, festivals), in every world.
+- Arriving somewhere for the first time shows what threats did there before you came. Every event goes into
+  the save's dated chronicle (news and /news read it in a later part).
+- New games get their own world seed; older saves take one from their first snapshot, so they never change.
+- New tests: a strong threat overruns a weak place, a weak one is driven off, defense from the map or the
+  faction, the same history late or on time, /retry keeps the history, older saves get a seed, and every
+  place a threat or faction names is on the map. The golden record changed in one line (scenario 08's
+  festival is now a sickness scare, rolled on the new dice).
+
 ## 0.14.0
 The RPG update, part 1: Raphael, hints, and starting without a name
 - Raphael (and every advisor skill) answers what you actually ask, from the game's own facts: "where am I?"

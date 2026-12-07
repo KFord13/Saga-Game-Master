@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -107,6 +108,24 @@ class PackTests(unittest.TestCase):
                 self.assertIn(there, places, name)
                 self.assertGreater(hours, 0, name)
         self.assertEqual(world.travel_hours(meta, "Capital City Tempest", "Kingdom of Blumund"), 48)
+
+    def test_threats_and_factions_name_places_on_the_map(self):
+        meta, _ = world.load_world("tensura")
+        places = meta["geography"]["places"]
+        regions = {p["region"] for p in places.values()}
+        for name, f in meta["factions"].items():
+            self.assertTrue(f["places"], name)
+            for p in f["places"]:
+                self.assertIn(p, places, name)
+            self.assertGreater(f["defense"], 0, name)
+        for t in meta["threats"]:
+            self.assertTrue(engine.targets(meta, t), t["name"])
+            for p in engine.targets(meta, t):
+                self.assertIn(p, places, t["name"])
+            self.assertIn(t.get("home", next(iter(regions))), regions, t["name"])
+            self.assertTrue(0 < t["per_day"] <= 1 and t["power"] > 0, t["name"])
+        self.assertEqual(set(meta["attack_outcomes"]), {"repelled", "damaged", "overrun"})
+        self.assertLess(engine.defense(meta, "The Great Jura Forest"), engine.defense(meta, "Capital City Tempest"))
 
     def test_travel_hours_take_the_shortest_route_both_ways(self):
         meta = {"geography": {"places": {"A": {"neighbors": {"B": 2, "C": 10}}, "B": {"neighbors": {"C": 3}},
@@ -605,7 +624,7 @@ class StrictGameTests(unittest.TestCase):
     def test_events_happen_while_you_are_away_and_leave_scars(self):
         meta, st = self.absence()
         R = engine.Result()
-        events = engine.absence_events(random.Random(1), st, meta, "Deeper tunnel", st["clock"], R)
+        events = engine.absence_events(st, meta, "Deeper tunnel", st["clock"], R)
         self.assertEqual(len(events), 2)                         # capped by max_per_absence
         self.assertTrue(any(l.startswith("[WORLD] While you were away") for l in R.lines))
         self.assertIn("scorched walls", st["places"]["Deeper tunnel"]["scars"])
@@ -616,15 +635,15 @@ class StrictGameTests(unittest.TestCase):
 
     def test_no_events_without_an_absence_or_without_the_setting(self):
         meta, st = self.absence(days=0)
-        self.assertEqual(engine.absence_events(random.Random(1), st, meta, "Deeper tunnel", st["clock"], engine.Result()), [])
+        self.assertEqual(engine.absence_events(st, meta, "Deeper tunnel", st["clock"], engine.Result()), [])
         meta, st = self.absence()
-        self.assertEqual(engine.absence_events(random.Random(1), st, meta, "Never visited", st["clock"], engine.Result()), [])
+        self.assertEqual(engine.absence_events(st, meta, "Never visited", st["clock"], engine.Result()), [])
         meta.pop("world_events")
-        self.assertEqual(engine.absence_events(random.Random(1), st, meta, "Deeper tunnel", st["clock"], engine.Result()), [])
+        self.assertEqual(engine.absence_events(st, meta, "Deeper tunnel", st["clock"], engine.Result()), [])
 
     def test_people_can_leave_because_of_what_happened(self):
         meta, st = self.absence(leave=1.0)
-        events = engine.absence_events(random.Random(2), st, meta, "Deeper tunnel", st["clock"], engine.Result())
+        events = engine.absence_events(st, meta, "Deeper tunnel", st["clock"], engine.Result())
         self.m.scenes.append({**CAVE, "npcs": [{"name": "a weary traveler", "desc": "", "hostile": False}]})
         sc = engine.new_scene(self.save, st, meta, random.Random(2), "Deeper tunnel", events)
         self.assertEqual(sc["npcs"], [])
@@ -638,6 +657,79 @@ class StrictGameTests(unittest.TestCase):
         self.assertTrue(st["scene"].get("changes"))
         self.assertIn("Changes since you were last here", self.m.last_user)
         self.assertIsNotNone(st["places"]["Wild"]["last_visit"])  # leaving was recorded
+
+    # ---------------- v0.15: threats, factions and the seeded world clock ----------------
+    def threatened(self, power=10_000_000, defense=1000, days=10, per_day=1.0):
+        meta = self.save.meta()
+        meta.pop("world_events")
+        meta["geography"] = {"places": {"Town": {"region": "Vale", "neighbors": {}}}}
+        meta["factions"] = {"Town Guard": {"places": ["Town"], "defense": defense}}
+        meta["threats"] = [{"name": "raiders", "home": "Vale", "power": power, "per_day": per_day}]
+        st = tracker.ensure_state(self.save.state())
+        st["world_seed"] = 7
+        tracker.place(st, "Town")["last_visit"] = st["clock"] - days * 1440
+        return meta, st
+
+    def test_a_strong_threat_overruns_a_weak_place(self):
+        meta, st = self.threatened()
+        R = engine.Result()
+        events = engine.absence_events(st, meta, "Town", st["clock"], R)
+        self.assertEqual(len(events), 9)                         # one a day, on the 9 whole days away
+        self.assertEqual({e["outcome"] for e in events}, {"overrun"})
+        self.assertTrue(R.lines[0].startswith("[WORLD] While you were away: Town was overrun by raiders, about "))
+        self.assertEqual(len(st["chronicle"]), 9)                # every event is dated in the save
+        self.assertGreaterEqual(st["chronicle"][0]["dead"], 30)
+        sc = engine.new_scene(self.save, st, meta, random.Random(1), "Town", events)
+        self.assertIn("ruined streets", sc["features"])
+        self.assertEqual(sc["mood"], "devastated")
+        self.assertEqual(sc["ambient"], ["survivors picking through the ruins"])    # the vendors are gone
+
+    def test_a_weak_threat_is_driven_off_a_strong_place(self):
+        meta, st = self.threatened(power=1000, defense=10_000_000)
+        events = engine.absence_events(st, meta, "Town", st["clock"], engine.Result())
+        self.assertEqual({e["outcome"] for e in events}, {"repelled"})
+        self.assertEqual(st["places"]["Town"]["scars"], [])
+        self.assertLessEqual(max(e["dead"] for e in events), 2)
+
+    def test_defense_comes_from_the_map_or_the_ruling_faction(self):
+        meta, _ = self.threatened(defense=5000)
+        self.assertEqual(engine.defense(meta, "Town"), 5000)
+        meta["geography"]["places"]["Town"]["defense"] = 70
+        self.assertEqual(engine.defense(meta, "Town"), 70)        # the place's own value wins
+        self.assertEqual(engine.defense(meta, "Elsewhere"), 0)
+        self.assertEqual(engine.targets(meta, meta["threats"][0]), ["Town"])  # no list: its home region
+
+    def test_world_history_is_the_same_worked_out_late_or_on_time(self):
+        meta, st = self.threatened(power=30000, defense=30000, per_day=0.5)
+        start = st["places"]["Town"]["last_visit"] = 0
+        history = lambda s, arrive: [(e["day"], e["text"]) for e in engine.absence_events(s, meta, "Town", arrive, engine.Result())]
+        late = history(json.loads(json.dumps(st)), start + 11 * 1440)          # days 1 to 10 at once
+        self.assertEqual(late, history(json.loads(json.dumps(st)), start + 11 * 1440))
+        self.assertGreater(len(late), 2)
+        on_time = json.loads(json.dumps(st))
+        first = history(on_time, start + 6 * 1440)                              # days 1 to 5, then you stay on day 6
+        on_time["places"]["Town"]["last_visit"] = 6 * 1440
+        self.assertEqual(first + history(on_time, start + 11 * 1440), [x for x in late if x[0] != 6])
+        st["world_seed"] = 8
+        self.assertNotEqual(history(st, start + 11 * 1440), late)              # another save, another history
+
+    def test_retry_keeps_the_world_history(self):
+        meta, st = self.threatened(power=30000, defense=30000, per_day=0.5)
+        meta["geography"] = {"places": {"Wild": {"region": "Vale", "neighbors": {"Deeper tunnel": 240}},
+                                        "Deeper tunnel": {"region": "Vale", "neighbors": {}}}}
+        self.save.set_meta(meta)
+        news = []
+        for _ in range(2):
+            self.turn(A("travel", destination="north"))
+            news.append([l for l in self.engine_text().splitlines() if l.startswith("[WORLD]")])
+            self.save.undo()                                     # /retry: the same turn, new dice
+        self.assertTrue(news[0][0].startswith("[WORLD] Before you came: Deeper tunnel "))
+        self.assertEqual(news[0], news[1])
+
+    def test_an_older_save_gets_its_world_seed_from_its_start(self):
+        self.assertNotIn("world_seed", self.save.state())
+        self.turn(A("travel", destination="north"))
+        self.assertEqual(self.save.state()["world_seed"], zlib.crc32(self.save.get_kv("state0").encode()))
 
     # ---------------- v0.5: memory ----------------
     def test_story_digest_condenses_older_days(self):

@@ -45,6 +45,18 @@ result the engine already decided. It never decides what exists or what happened
   world_sim.map_place also knows a part of a town (tracker.place()["within"], set when you walk in through
   an exit to somewhere off the map). do_travel takes the map's hours when both ends are known and differ,
   else 30 minutes (exit) or 240 (a place by name), as before. A world without the key travels as before.
+- The world clock (world_sim.absence_events): each whole day away from a place rolls its own dice,
+  random.Random(f"{world_seed}:{place}:{day}") (one more per threat, with its name), never the turn's dice, so
+  /retry and late reckoning give the same history. A day you spend any part of at the place has no event.
+  state["world_seed"]: new games set it (main.new_game); take_turn derives it for older saves (crc32 of
+  kv "state0"). world.json `threats` (name, power, home region, targets or the home region's places,
+  per_day), `factions` (places, defense), geography place `defense` (wins over the faction), and
+  `attack_outcomes` (repelled / damaged / overrun: text with {threat}, scars, mood, dead range,
+  npc_leave_chance, ambient). world_sim.defense, targets, attack (d20 + 5 per tier over the defense: <11
+  repelled, <20 damaged, else overrun). Threats roll from day 0 on a first visit ("Before you came"); the old
+  `world_events` table only where you have been, capped as before. Every event goes to state["chronicle"]
+  ({day, place, text, dead}). An event's `ambient` replaces the scene's background life while its mood lasts
+  (7 days from the event, tracker.place()["ambient"]).
 - Per-save texts live in the save's kv table, outside the turns (db.Save.set_kv), so /undo keeps them:
   "note" (Author's Note: in the user message as style, its words NOT known to the audit), "essentials"
   (Plot Essentials: a section before CARDS, known like lore), "notes" (the player's notebook: never in any

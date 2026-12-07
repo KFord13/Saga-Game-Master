@@ -46,6 +46,15 @@ starting place, Raphael working as a personal game narrator, and evolutions that
 | D11 | Weight and carry limit | **Show weight, no penalty.** |
 | D12 | ASCII art | **Rich:** a picture of each new place, the race portrait on the character sheet, big art for evolution, naming, level up, quests and death, plus effects. |
 
+## The living world (asked 2026-12-07, Phase 5)
+
+| # | Question | Decision |
+|---|---|---|
+| D13 | Which threats Tensura gets | **Generic and canon:** generic threats in each region plus one or two canon forces from the cards, with power from the cards. Marked for review below. |
+| D14 | Factions and defense | **From the cards:** who rules each map place comes from the cards; a place's defense is its strongest known defender's EP, so Tempest is close to untouchable. |
+| D15 | How often a threat strikes | **About once a season** (a 1.1% chance a day for each threat and each place it can reach). |
+| D16 | The optional canon timeline | **Skipped.** With "latest canon" (D1) nothing in the story lies ahead of the start. Revisit for a world with a cutoff. |
+
 Needs owner review: the 18 starting jobs in world.json `start_quests` (lore placement is the owner's call; Rigurd and Fuze have no power on their cards, so the jobs give them 30,000 and 60,000 EP), and the spare names in world.json `naming.names` (used when the namer's suggestion is not a real new name).
 
 ## Open points (not decided yet)
@@ -53,9 +62,6 @@ Needs owner review: the 18 starting jobs in world.json `start_quests` (lore plac
 - Model (Phase 4, 2026-11-17): the recommendation is to keep Wayfarer-12B Q3_K_M as narrator and director
   (playtests/reports/2026-11-17-models.md); nothing was changed. Wayfarer-2-12B and Muse-12B (6.1 GB each)
   were downloaded for the test; the owner decides whether to keep or delete them.
-- With "latest canon" as the story point, no canon event lies after the cutoff, so Phase 5's optional
-  canon timeline has nothing to seed for Tensura. Confirm with the owner in Phase 5.
-- Geography, threats and factions for Tensura (Phase 5) will be marked "needs owner review" here.
 
 ## Needs owner review: the world map (Phase 5, 2026-12-07)
 The owner chose realistic travel on foot (hours inside a region, days between nearby countries, weeks across
@@ -93,3 +99,36 @@ Least sure: where Sarion and the City of the Forgotten Dragon lie (their cards s
 Not on the map, so travel there still takes 4 hours: Golden City El Dorado (another continent), The Frost
 Palace (the Ice Continent), The Star Palace (another world), Demon Capital (no known place), Wild and
 "You don't know..". Open question: should these be reachable only by special means (a ship, a gate, a skill)?
+
+## Needs owner review: threats and factions (Phase 5 part 3, 2026-12-07)
+Claude filled these from the cards (world.json `factions`, `threats`, `attack_outcomes`). The attack roll is
+d20 plus 5 for each power tier (x3 EP) the threat has over the defense: under 11 driven off, under 20 hit hard,
+20 or more overrun.
+
+| Faction | Places | Defense (EP) | From |
+|---|---|---|---|
+| Jura Tempest Federation | Tempest, The Labyrinth, The Great Jura Forest | 171,157,789 | Rimuru |
+| (the forest's own value) | The Great Jura Forest | 100,000 | no number on the cards: the dryads and the forest's people, A rank |
+| Kingdom of Blumund | Blumund | 10,000 | "relies on adventurers and cooperation with Tempest" |
+| Kingdom of Farmenas | Farmenas | 10,000 | "Military: Weak/Eliminated", but a Tempest vassal |
+| Kingdom of Ingrassia | Ingrassia | 100,000 | no number on the cards: a walled western power |
+| Western Holy Church | Holy Empire of Rubiros | 5,000,000 | Luminous Valentine |
+| Armed Nation of Dwargon | Dwargon | 1,000,000 | Gazel Dwargo |
+| Eastern Empire | The Eastern Empire | 74,350,087 | Velgrynd (co-leader on the card) |
+| Sorcerer's Dynasty Sarion | Sarion | 1,900,000 | Elmesia |
+| Beast Kingdom Eurazania | Eurazania | 2,773,537 | Carrion |
+| Dragon Faithful | The City of the Forgotten Dragon | 2,500,000 | Middray (Milim is usually away) |
+
+| Threat | Power (EP) | Strikes | What usually happens |
+|---|---|---|---|
+| magic beasts from the deep forest | 30,000 | The Great Jura Forest, Blumund | the forest drives them off 75% of the time; Blumund is hit hard or overrun 75% of the time |
+| a bandit gang | 10,000 | the Western Nations (Blumund, Farmenas, Ingrassia) | Blumund and Farmenas: half driven off, half hit hard; Ingrassia always drives them off |
+| a wyvern flock from the Canaat Mountains | 30,000 | Dwargon, Farmenas, the Eastern Empire | Farmenas is hit hard or overrun 75% of the time; the others always drive them off |
+| monster swarms from the wastes | 100,000 | Eurazania, the City of the Forgotten Dragon, Sarion | always driven off |
+| Insectar raiders of Zelanus's army (canon) | 2,000,000 | The Labyrinth, Tempest, Dwargon | Dwargon is hit hard or overrun 75% of the time; Tempest always wins |
+| a vanguard of Heaven's Army angels (canon) | 10,000,000 | Rubiros, the Eastern Empire, Tempest | Rubiros: half driven off, 45% hit hard, 5% overrun; the others always win |
+
+Least sure: the canon threats' targets and power (no card gives a raiding force's EP), and whether the Eastern
+Empire should still have Velgrynd at home in latest canon. Deaths per attack: driven off 0 to 2, hit hard 3 to
+20, overrun 30 to 300. Open: Tensura's old event table still has "was attacked by monsters" (an attack with no
+cause) next to the real threats. Keep it, or remove it?

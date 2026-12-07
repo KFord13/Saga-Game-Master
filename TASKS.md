@@ -18,7 +18,9 @@ numbers below are the new plan's numbers.
 - [x] Phase 4: models measured (0.13.0, 2026-11-17): Wayfarer-12B stays; see playtests/reports/2026-11-17-models.md.
       Left: the owner decides whether to keep the two downloaded models (12.2 GB).
 - [ ] Phase 5: the living world. Done: resolve() split by action (0.15.0 part 1), the world map and real
-      travel times (part 2). Next: threats and factions as data, then the seeded world clock.
+      travel times (part 2), threats, factions and the seeded world clock (part 3). Next: what an attack
+      leaves (prices, refugees, follow-up quests, named deaths by D2), then news ([RUMOR], /news, advisors)
+      and the chronicle for the narrator and digest. The canon timeline is skipped (D16).
 - [ ] Phase 6: skills that cost something, signature skills, effects and injuries
 - [ ] Phase 7: AI Dungeon parity and world-building tools. Done in 0.11.0: Do/Say modes, Author's Note,
       Plot Essentials, /notes, /export. Left: the story card editor in the app (browse, search, edit,
@@ -29,6 +31,12 @@ numbers below are the new plan's numbers.
 - [ ] Phase 11 (only when the owner says go): Dragon Ball Super world pack
 
 ## Found in Phase 5
+- Threats strike only places on the map. A part of a town (a guild hall in Tempest) gets nothing, and threats
+  never strike while you are there: your own encounter dice cover the days you spend at a place.
+- Tensura's old event table still has "was attacked by monsters", an attack with no cause, next to the real
+  threats. The owner decides whether to keep it (DECISIONS.md).
+- A place's mood is checked against the day you set out, so after a long trip it can show a few days longer
+  than its week.
 - Off the world map, travel still takes the old fixed 4 hours: Golden City El Dorado (another continent),
   The Frost Palace (the Ice Continent), The Star Palace (another world), Demon Capital (no known place),
   Wild and "You don't know..". The owner decides whether and how they join the map (DECISIONS.md).

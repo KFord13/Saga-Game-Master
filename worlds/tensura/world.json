@@ -354,7 +354,8 @@
         "neighbors": {
           "Beast Kingdom Eurazania": 120,
           "Sorcerer’s Dynasty Sarion": 168
-        }
+        },
+        "defense": 100000
       },
       "Kingdom of Blumund": {
         "region": "Western Nations",
@@ -1706,6 +1707,173 @@
       "saves": [
         "str",
         "cha"
+      ]
+    }
+  },
+  "factions": {
+    "Jura Tempest Federation": {
+      "places": [
+        "Capital City Tempest",
+        "The Labyrinth",
+        "The Great Jura Forest"
+      ],
+      "defense": 171157789
+    },
+    "Kingdom of Blumund": {
+      "places": [
+        "Kingdom of Blumund"
+      ],
+      "defense": 10000
+    },
+    "Kingdom of Farmenas": {
+      "places": [
+        "Kingdom of Farmenas"
+      ],
+      "defense": 10000
+    },
+    "Kingdom of Ingrassia": {
+      "places": [
+        "Kingdom of Ingrassia"
+      ],
+      "defense": 100000
+    },
+    "Western Holy Church": {
+      "places": [
+        "Holy Empire of Rubiros"
+      ],
+      "defense": 5000000
+    },
+    "Armed Nation of Dwargon": {
+      "places": [
+        "The Armed Nation of Dwargon"
+      ],
+      "defense": 1000000
+    },
+    "Eastern Empire": {
+      "places": [
+        "The Eastern Empire"
+      ],
+      "defense": 74350087
+    },
+    "Sorcerer’s Dynasty Sarion": {
+      "places": [
+        "Sorcerer’s Dynasty Sarion"
+      ],
+      "defense": 1900000
+    },
+    "Beast Kingdom Eurazania": {
+      "places": [
+        "Beast Kingdom Eurazania"
+      ],
+      "defense": 2773537
+    },
+    "Dragon Faithful": {
+      "places": [
+        "The City of the Forgotten Dragon"
+      ],
+      "defense": 2500000
+    }
+  },
+  "threats": [
+    {
+      "name": "magic beasts from the deep forest",
+      "home": "Jura Forest",
+      "power": 30000,
+      "per_day": 0.011,
+      "targets": [
+        "The Great Jura Forest",
+        "Kingdom of Blumund"
+      ]
+    },
+    {
+      "name": "a bandit gang",
+      "home": "Western Nations",
+      "power": 10000,
+      "per_day": 0.011
+    },
+    {
+      "name": "a wyvern flock from the Canaat Mountains",
+      "home": "Dwargon",
+      "power": 30000,
+      "per_day": 0.011,
+      "targets": [
+        "The Armed Nation of Dwargon",
+        "Kingdom of Farmenas",
+        "The Eastern Empire"
+      ]
+    },
+    {
+      "name": "monster swarms from the wastes",
+      "home": "Demon Lord Lands",
+      "power": 100000,
+      "per_day": 0.011,
+      "targets": [
+        "Beast Kingdom Eurazania",
+        "The City of the Forgotten Dragon",
+        "Sorcerer’s Dynasty Sarion"
+      ]
+    },
+    {
+      "name": "Insectar raiders of Zelanus's army",
+      "power": 2000000,
+      "per_day": 0.011,
+      "targets": [
+        "The Labyrinth",
+        "Capital City Tempest",
+        "The Armed Nation of Dwargon"
+      ]
+    },
+    {
+      "name": "a vanguard of Heaven's Army angels",
+      "power": 10000000,
+      "per_day": 0.011,
+      "targets": [
+        "Holy Empire of Rubiros",
+        "The Eastern Empire",
+        "Capital City Tempest"
+      ]
+    }
+  ],
+  "attack_outcomes": {
+    "repelled": {
+      "text": "drove off {threat}",
+      "mood": "shaken but proud",
+      "dead": [
+        0,
+        2
+      ]
+    },
+    "damaged": {
+      "text": "was hit hard by {threat}",
+      "scars": [
+        "broken walls",
+        "burned-out houses"
+      ],
+      "mood": "fearful and grieving",
+      "dead": [
+        3,
+        20
+      ],
+      "npc_leave_chance": 0.3,
+      "ambient": [
+        "people clearing rubble",
+        "mourners at a makeshift shrine"
+      ]
+    },
+    "overrun": {
+      "text": "was overrun by {threat}",
+      "scars": [
+        "ruined streets",
+        "collapsed buildings"
+      ],
+      "mood": "devastated",
+      "dead": [
+        30,
+        300
+      ],
+      "npc_leave_chance": 0.7,
+      "ambient": [
+        "survivors picking through the ruins"
       ]
     }
   }
