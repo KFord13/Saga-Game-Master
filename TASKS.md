@@ -11,13 +11,13 @@ numbers below are the new plan's numbers.
 - [x] Phase 0: baseline commit, health check, the owner's decisions (2026-11-15)
 - [x] Phase 8, first part, pulled forward at the owner's request: the app follows the Omarchy theme (0.10.0)
 - [x] Phase 1: real-model playtest harness (`sgm playtest`) and the baseline report (2026-11-15)
-- [x] Phase 2: the engine is a package of ten files (2026-11-15). Not done: resolve() is still one long
-      function (420 lines) in actions.py; split it by action when a phase has to touch it.
+- [x] Phase 2: the engine is a package of ten files (2026-11-15). resolve() was split by action at the
+      start of Phase 5 (0.15.0).
 - [x] Phase 3: narrator honesty, round 2 (0.12.0, 2026-11-15): background life, invented people and places,
       copied sentences, copied notes, unrolled arrivals, the prompt guard. Left: see "Found in Phase 3".
 - [x] Phase 4: models measured (0.13.0, 2026-11-17): Wayfarer-12B stays; see playtests/reports/2026-11-17-models.md.
       Left: the owner decides whether to keep the two downloaded models (12.2 GB).
-- [ ] Phase 5: the living world
+- [ ] Phase 5: the living world. Done: resolve() split by action (0.15.0 part 1).
 - [ ] Phase 6: skills that cost something, signature skills, effects and injuries
 - [ ] Phase 7: AI Dungeon parity and world-building tools. Done in 0.11.0: Do/Say modes, Author's Note,
       Plot Essentials, /notes, /export. Left: the story card editor in the app (browse, search, edit,
@@ -55,7 +55,7 @@ numbers below are the new plan's numbers.
 - World events do not change background life yet: after "was attacked by monsters" the vendors still call out
   their prices (the mood line says "fearful"). Phase 5: let an event carry its own `ambient`.
 - Scenes are still rebuilt from scratch on every arrival (Phase 5).
-- resolve() is one 430-line function (actions.py). Split it by action when a phase has to touch it.
+- FIXED (0.15.0): resolve() was one 430-line function (actions.py); now one handler per action.
 
 ## The RPG update (0.14.0, asked by the owner on 2026-11-17): done
 Raphael answers what is asked and suggests, /hint, the nameless start and naming, a starting quest for every

@@ -268,6 +268,18 @@ class StrictGameTests(unittest.TestCase):
         self.assertIn("took the flat stone", tracker.facts_text(st, 5))
         self.assertIn("flat stone", self.m.last_user)       # narrator sees the updated inventory
 
+    def test_drop_puts_the_item_in_the_scene(self):
+        self.assertEqual(self.turn(A("drop", item="flat stone"), "drop the stone"), 0)    # not carried yet
+        self.turn(A("take", item="flat stone"))
+        self.assertEqual(self.turn(A("drop", item="flat stone"), "drop the stone"), 1)
+        st = self.save.state()
+        self.assertNotIn("flat stone", [i["name"] for i in st["player"]["inventory"]])
+        self.assertIn("flat stone", [i["name"] for i in scene.visible_items(st["scene"])])
+        self.assertIn("dropped the flat stone", tracker.facts_text(st, 5))
+
+    def test_every_kind_of_action_has_its_own_handler(self):
+        self.assertEqual(set(engine.ACTIONS), set(engine.TIME_COST) - {"check", "other"})     # those two roll a check
+
     def test_hidden_items_stay_hidden_until_found(self):
         self.turn(A("look"))
         self.assertNotIn("rusty knife", self.m.last_user)

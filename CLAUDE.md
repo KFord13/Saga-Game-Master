@@ -29,7 +29,10 @@ result the engine already decided. It never decides what exists or what happened
   the files before it in that list. tests/golden_engine.json records what the engine decides in every
   playtest scenario; a refactor must leave it untouched (SGM_UPDATE_GOLDEN=1 records it again).
   The flow: parse_action -> resolve (dice, state) -> narrate -> audit -> save. Unsupported actions are
-  refused in resolve() BEFORE the narrator is asked anything. read_action() corrects the director in code:
+  refused in resolve() BEFORE the narrator is asked anything. resolve() does what every action shares (the
+  skill check, the clock, hostiles striking, the thought) and hands the action itself to do_<kind> through
+  actions.ACTIONS: a handler gets the turn (t, a SimpleNamespace; it writes back t.minutes, t.kind,
+  t.thinker, t.defending, t.name) and returns None, or the refusal text. read_action() corrects the director in code:
   a question to an advisor skill is insight; a fragment (every word part of a name here) is unclear unless
   its kind is STANDALONE; "other" with nothing named and a question is unclear. ACTION_SCHEMA has no
   free-text field on purpose (the director wrote stories into one: slow, and reads ran out of tokens).

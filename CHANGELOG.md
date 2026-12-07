@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0
+Phase 5 (the living world), part 1: resolve() split by action
+- No change in play. resolve() was one 445-line function; it now does what every action shares (the
+  skill check, the clock, hostiles striking, the private thought) and hands the action itself to its own
+  function (do_take, do_travel, do_be_named...) through the ACTIONS table in engine/actions.py. The
+  engine's golden record (tests/golden_engine.json) is unchanged.
+- New tests: dropping an item (the one action that had none), and every kind of action has a handler.
+
 ## 0.14.0
 The RPG update, part 1: Raphael, hints, and starting without a name
 - Raphael (and every advisor skill) answers what you actually ask, from the game's own facts: "where am I?"
