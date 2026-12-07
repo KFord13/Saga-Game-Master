@@ -8,7 +8,15 @@ result the engine already decided. It never decides what exists or what happened
 - `uv sync`, then `uv run python -m sgm` (app) or `uv run python -m sgm --plain`.
 - `uv run python -m unittest discover -s tests -b` must pass before any change is finished. Tests are
   fully offline. The `Mock` class in tests/test_sgm.py stands in for the model; test_tui.py drives the
-  app headlessly with Textual's run_test.
+  app headlessly with Textual's run_test. The suite takes about 45 seconds.
+- One test: `uv run python -m unittest -b tests.test_sgm.StrictGameTests.test_name`. By name:
+  `uv run python -m unittest discover -s tests -b -k naming`.
+- Each test file copies worlds/ to a temp folder and points SGM_WORLDS_DIR and SGM_SAVE_DIR there before
+  importing sgm, so tests never touch the real world packs or saves. A new test file needs the same lines.
+- `uv run python -m sgm` does NOT load ~/.config/sgm/env; only the `sgm` launcher does (scripts/install.sh
+  writes it to ~/.local/bin). Without it the model settings are config.py's defaults.
+- Real model: `sgm playtest --quick` (about 2 minutes), `sgm playtest` (about 20 minutes: a long job, ask
+  first), `sgm playtest 5 6 --model M`. These need Ollama running.
 - Machine: Omarchy (Arch, Hyprland), RTX 5070 laptop GPU, 8 GB VRAM. Model: Wayfarer-12B Q3_K_M via
   Ollama, ~31 tokens/s. Context 12288 (needs flash attention + q8_0 KV cache, scripts/ollama-tune.sh).
 
@@ -97,6 +105,13 @@ result the engine already decided. It never decides what exists or what happened
   engine.begin(save, rng, scene) take the dice and a ready-made start scene for that. Reports go to
   playtests/reports (commit the .md, never the .jsonl). tests/test_sgm_playtest.py plays every scenario
   offline; a new scenario must pass its own checks there.
+- main.py: the game loop and every slash command. The app (tui.py) runs main.main() unchanged in a thread,
+  so a command exists once: add it to main.COMMANDS (/help and the app's autocomplete read it) and to the
+  dispatch in main.play(). tui.ARG_COMMANDS lists the ones autocomplete leaves open for an argument.
+- cli.py: the tools (`sgm import-aid | worlds | refresh | wiki | migrate | playtest`), routed by
+  __main__.TOOLS. importer.py turns an AI Dungeon story card export into cards.json (the gitignored
+  `Anime World_*.json` at the root is the Tensura export). wiki.py works with any MediaWiki site: pages go
+  to worlds/<id>/wiki_cache, suggested card fixes to proposals.json for the owner to approve.
 - ui.py: plain-terminal output, with a backend hook the app replaces.
 - tui.py: the Textual app. The game runs unchanged in a thread; stdout/stdin are redirected. Display
   goes through one ordered queue (typewriter, dice animation). Autocomplete reads the scene from the
@@ -118,8 +133,14 @@ result the engine already decided. It never decides what exists or what happened
 ## Rules for working in this repo
 - The build plan is FABLE_PROMPT.md (phases and working rules). The owner's choices are in DECISIONS.md.
   Read both before starting a phase; TASKS.md says which phase is next.
+- One phase at a time (FABLE_PROMPT.md section 8): a plan of 8 lines or fewer first; ask the owner before
+  building anything about lore, game feel, taste or downloads; update CHANGELOG.md (new version heading),
+  CLAUDE.md, README.md and TASKS.md; commit, never two phases in one commit; report, then stop and wait for
+  "continue". A bug outside the phase goes in the report and TASKS.md, fixed only if small and blocking.
+- Never accept wiki proposals or change lore on the owner's behalf.
 - Never overwrite worlds/*/cards.json, wiki_cache/, proposals.json or saves (~/.local/share/sgm/saves)
   without a backup.
 - Every behavior change needs a test. Never let model output change game state without validation.
-- Ask before deleting files, rewriting git history, or running destructive commands.
+- Ask before deleting files, rewriting git history, running destructive commands or anything with sudo,
+  and before pulling or deleting Ollama models (say how many GB).
 - Do not use em dashes in anything written for the user.
